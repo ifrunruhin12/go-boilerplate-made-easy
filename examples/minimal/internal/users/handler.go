@@ -1,9 +1,12 @@
 package users
 
 import (
+	"errors"
 	"minimal/internal/api"
 	"net/http"
 )
+
+var errEmptyPatch = errors.New("at least one field is required")
 
 type Handler struct{ service *Service }
 
@@ -82,6 +85,32 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	record, err := h.service.Update(r.Context(), id, input)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	api.Write(w, 200, api.Success(record))
+}
+func (h *Handler) Patch(w http.ResponseWriter, r *http.Request) {
+	id, err := api.ID(r.PathValue("id"))
+	if err != nil {
+		bad(w, err)
+		return
+	}
+	var input Input
+	if err := api.Decode(r.Body, &input); err != nil {
+		bad(w, err)
+		return
+	}
+	if err := input.ValidatePartial(); err != nil {
+		bad(w, err)
+		return
+	}
+	if input.IsEmpty() {
+		bad(w, errEmptyPatch)
+		return
+	}
+	record, err := h.service.Patch(r.Context(), id, input)
 	if err != nil {
 		fail(w, err)
 		return

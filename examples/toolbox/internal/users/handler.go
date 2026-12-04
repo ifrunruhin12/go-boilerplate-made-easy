@@ -2,9 +2,12 @@ package users
 
 import (
 	"bytes"
+	"errors"
 	"github.com/gofiber/fiber/v2"
 	"toolbox/internal/api"
 )
+
+var errEmptyPatch = errors.New("at least one field is required")
 
 type Handler struct{ service *Service }
 
@@ -74,6 +77,27 @@ func (h *Handler) Update(f *fiber.Ctx) error {
 		return bad(f, err)
 	}
 	record, err := h.service.Update(f.UserContext(), id, input)
+	if err != nil {
+		return fail(f, err)
+	}
+	return f.JSON(api.Success(record))
+}
+func (h *Handler) Patch(f *fiber.Ctx) error {
+	id, err := api.ID(f.Params("id"))
+	if err != nil {
+		return bad(f, err)
+	}
+	var input Input
+	if err := api.Decode(bytes.NewReader(f.Body()), &input); err != nil {
+		return bad(f, err)
+	}
+	if err := input.ValidatePartial(); err != nil {
+		return bad(f, err)
+	}
+	if input.IsEmpty() {
+		return bad(f, errEmptyPatch)
+	}
+	record, err := h.service.Patch(f.UserContext(), id, input)
 	if err != nil {
 		return fail(f, err)
 	}

@@ -120,7 +120,7 @@ func middleware(next http.Handler, c config.Config, logger *slog.Logger) http.Ha
 				return
 			}
 			rw.Header().Set("Access-Control-Allow-Origin", origin)
-			rw.Header().Set("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS")
+			rw.Header().Set("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS")
 			rw.Header().Set("Access-Control-Allow-Headers", "Content-Type,Authorization,X-Request-ID")
 			rw.Header().Set("Access-Control-Expose-Headers", "X-Request-ID")
 		}

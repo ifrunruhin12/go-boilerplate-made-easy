@@ -17,6 +17,7 @@ The application loads exported environment variables; it does not parse `.env` a
 curl http://localhost:8080/health
 curl http://localhost:8080/ready
 go test ./...
+go fmt ./...
 go build ./cmd/server
 ```
 
@@ -50,7 +51,17 @@ Examples are public and unauthenticated. Add authorization appropriate to your a
 
 ## Editing generated code and pruning
 
-`.gbme.json` records choices, resource specifications, feature dependencies and SHA-256 file ownership plus shared integration files. Keep it in version control. `gbme add` checks the generated route registry before replacing it, preserves all other existing code, and rejects duplicates/symlinks. Put custom route registration in `server.go`; keep `resources_gen.go` generated. There is no automatic removal command. For manual/AI pruning, inspect feature requirements, remove initialization/routes/config and owned files together, run `go mod tidy`, and test/build. Ownership does not imply it is safe to delete modified files.
+Read `AGENTS.md` for this selection's architecture, resource guide and modification rules. With GBME installed, use `gbme context` or `gbme context --format json` for an offline architecture/ownership report.
+
+Manifest schema 2 adds an explicit `ownership` map (`managed`, `shared`, `application`) and `ownership_default: "application"`. Feature-level `features.*.shared_files` records integration and template composition independently of ownership; managed files such as `Dockerfile` can appear there. Resource packages/migrations are application-owned; `server.go` and `resources_gen.go` are shared for integration; infrastructure helpers are managed. Untracked files use application ownership. Context omits `modified` when there is no recorded hash, including the managed manifest itself and untracked files.
+
+`gbme add` also refreshes the generated agent guide and optional OpenAPI artifacts. Modified guides/registries/spec artifacts block regeneration; preserve custom edits separately and restore the recorded generated artifacts before retrying. Legacy schema 1 projects remain readable and upgrade on the next successful addition. Older GBME binaries need upgrading to read schema 2.
+
+`.gbme.json` records choices, resource specifications, feature dependencies and per-file hashes. Keep it in version control. `gbme add` preserves existing application implementations and rejects duplicates/symlinks; keep `resources_gen.go` generated.
+
+Keep custom handlers and business logic in application-owned packages. Register them with a minimal integration edit in internal/server/server.go inside New on mux (*http.ServeMux), before the catch-all, beside registerResources. Preserve existing middleware, health/readiness routes, generated resource registration (registerResources), and catch-all behavior. Route registration is an explicit integration site, not an independent plugin or hook system.
+
+There is no automatic removal command. For manual/AI pruning, inspect feature requirements, remove initialization/routes/config and owned files together, run `go mod tidy`, and test/build. Ownership does not imply it is safe to delete modified files.
 
 ## Troubleshooting
 

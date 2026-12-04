@@ -1,5 +1,105 @@
 # Validation record
 
+## Milestone 1 finalization — legacy untracked files, audit and example refresh — 2026-12-03
+
+Local toolchain: Go 1.27.x, Linux. No new project dependencies were introduced.
+
+### Legacy untracked-file handling
+
+- `Context` now reports schema 1 files that exist on disk without a recorded
+  `files[path].sha256` baseline (most commonly `go.mod`/`go.sum` after a
+  no-`--verify` creation) as **application-owned, untracked, no status**:
+  `generated: false`, no `feature`, no `modified`. No historical hashes or
+  feature metadata are invented, and the legacy manifest is never rewritten by
+  a context read.
+- The strict "ownership only tracks generated files" invariant remains
+  schema-2-only; schema 1 loading keeps its additive in-memory inference.
+- `Context` skips missing-baseline `go.mod`/`go.sum` expected-file and
+  feature shared-file checks for schema 1, so legacy no-verify projects load.
+
+### Audit and corrective verification
+
+1. Project-wide Go formatting is `go fmt ./...` in CONTRIBUTING, the generated
+   README, the generated AGENTS.md, all three context formats and the checked-in
+   docs examples; no `gofmt -w .` instruction remains anywhere.
+2. `modified` is only present with a verifiable baseline hash; the managed
+   manifest never carries a self-hash or a status. Covered by
+   `TestManifestBaselinesOnlyForGeneratedFiles`.
+3. `features.*.shared_files` is documented as composition metadata independent
+   of ownership (context conventions, schema description, AGENTS section 6,
+   docs table); covered by `TestFeatureCompositionDoesNotAssignOwnership`.
+4. Custom-route instructions are the single shared `server.go` workflow used by
+   AGENTS.md, extension points and shared files, with registration before the
+   catch-all and preservation of middleware/routes; covered by
+   `assertRouteInstructions` across all formats.
+
+### Examples and fixtures
+
+- `examples/{minimal,postgres-api,toolbox}` were regenerated with the current
+  CLI (`new --verify` + `add ... --verify`): schema 2 manifests, generated
+  `AGENTS.md`, ownership maps, current resource code. Each passes
+  `go test ./...` and `go vet ./...` in its own module.
+- Dedicated schema 1 fixtures: `internal/generator/testdata/legacy-{minimal,postgres-api,toolbox}`
+  (manifest + file tree, no `AGENTS.md`, no `ownership` key). Used by
+  `TestLegacyContextAndUpgrade` and the new
+  `TestLegacyContextDiscoversUntrackedFiles` regression tests.
+- `docs/agent-context-example.{AGENTS.md,manifest.json,json,txt}` were
+  regenerated from the compiled CLI against the refreshed toolbox example;
+  `TestContextDocumentationExamples` verifies byte equality of the guide,
+  hash consistency and the shared-file truthfulness filter.
+- `Context.SharedFiles` now filters the documented shared workflows to files
+  that exist on disk and are shared-classified in the active project selection,
+  so a dependency-free stdlib project no longer documents an absent `go.sum`.
+
+### Validation executed in this session
+
+- `go test ./...` — pass.
+- `go test -count=1 -race ./...` — pass.
+- `GBME_MATRIX=1 go test -count=1 -race ./...` — pass.
+- `GBME_MATRIX=1 GBME_GIN_MATRIX=1 go test -count=1 -race ./...` — pass.
+- `go vet ./...`, `go build ./...`, `make build` equivalent (`bin/gbme`) — pass.
+- `examples/minimal|postgres-api|toolbox`: `go test ./...` and `go vet ./...` — pass.
+
+Limitations: no live PostgreSQL/Redis services or Docker builds; Gin remains
+preview; minimum Go toolchains and remote CI were not executed in this session.
+
+## Agent context milestone 1 — 2026-11-24
+
+Local Go version: `go1.27.4-X:nodwarf5`. Checks used
+`GOCACHE=/tmp/gbme-context-buildcache` to keep build-cache writes inside the
+writable filesystem. No project dependencies were introduced.
+
+- `go test -short ./...` and `go test ./...` passed.
+- `GBME_MATRIX=1 GBME_GIN_MATRIX=1 go test -race -count=1 ./...` passed, including
+  stdlib/Fiber/Gin executable generation, optional infrastructure/OpenAPI,
+  verified endpoint/CRUD additions and existing PATCH behavior.
+- New tests cover 48 independent HTTP/database/Redis/Docker/OpenAPI combinations,
+  before/after resource additions, context JSON against the documented schema,
+  deterministic manifests and output, all three checked-in schema 1 projects,
+  upgrade-on-add, unknown/unclassified files, application edits, protected guides,
+  malformed/unsupported manifests, missing generated files and ownership errors.
+- Existing publication tests now also protect AGENTS.md and check it during rollback;
+  targeted publication tests passed with race detection.
+- `go vet ./...`, `make build`, formatting and `git diff --check` passed.
+- The compiled CLI created a Fiber/PostgreSQL/Redis/Docker/OpenAPI project with
+  `new --verify` and added persistent products with `add resource --crud --verify`.
+  Its standalone `go test -race ./...` and `go vet ./...` passed.
+  Documentation includes the real generated guide (161 lines), manifest and both
+  context formats. All generated hashes and ownership entries were retained.
+- Docker Compose configuration checks passed for that project and the checked-in
+  toolbox and postgres-api examples.
+
+No live PostgreSQL/Redis services or Docker image builds/startup were exercised.
+Service-gated integration tests skip without TEST_DATABASE_URL/TEST_REDIS_URL;
+the passing matrix does not establish live deployment behavior. Gin remains
+labeled preview. Minimum Go toolchains and remote CI were not run in this session.
+
+One initial verified example command failed because Go's default home build cache
+was read-only in the sandbox; rerunning with approved filesystem access passed.
+A separate Python JSON Schema validator probe was unavailable (`jsonschema` is
+not installed). The Go tests validate output against all schema constructs used
+by the checked-in contract; no Python validator or dependency was added.
+
 The local toolchain is Go 1.27.3 on Linux. The CLI now requires Go 1.25 for Charm v2; generated applications still declare Go 1.24. Compatibility with those minimum toolchains is assigned to the checked-in CI jobs and has not been executed locally.
 
 ## PATCH support for persistent resources — 2026-11-24

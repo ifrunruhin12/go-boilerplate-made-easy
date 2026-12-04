@@ -1,0 +1,398 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:gbme:context:1",
+  "title": "GBME project context schema 1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": 1
+    },
+    "manifest_schema": {
+      "enum": [
+        1,
+        2
+      ]
+    },
+    "generator": {
+      "type": "string"
+    },
+    "project": {
+      "$ref": "#/$defs/project"
+    },
+    "http_status": {
+      "enum": [
+        "supported",
+        "preview"
+      ]
+    },
+    "database": {
+      "type": "string"
+    },
+    "cache": {
+      "type": "string"
+    },
+    "features": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "components": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/component"
+      }
+    },
+    "resources": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/resource"
+      }
+    },
+    "ownership": {
+      "$ref": "#/$defs/ownership"
+    },
+    "shared_files": {
+      "description": "Ownership-level shared files and supported workflows. Manifest features.*.shared_files separately records feature integration/composition and may include managed files such as Dockerfile.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/shared_file"
+      }
+    },
+    "extension_points": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/extension_point"
+      }
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "conventions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "lifecycle": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "environment": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/environment"
+      }
+    },
+    "commands": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/command"
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "schema",
+    "manifest_schema",
+    "generator",
+    "project",
+    "http_status",
+    "database",
+    "cache",
+    "features",
+    "components",
+    "resources",
+    "ownership",
+    "shared_files",
+    "extension_points",
+    "capabilities",
+    "conventions",
+    "lifecycle",
+    "environment",
+    "commands",
+    "warnings"
+  ],
+  "$defs": {
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "module": {
+          "type": "string"
+        },
+        "http": {
+          "enum": [
+            "stdlib",
+            "fiber",
+            "gin"
+          ]
+        },
+        "database": {
+          "enum": [
+            "none",
+            "postgres"
+          ]
+        },
+        "data_access": {
+          "enum": [
+            "none",
+            "sql"
+          ]
+        },
+        "redis": {
+          "type": "boolean"
+        },
+        "docker": {
+          "type": "boolean"
+        },
+        "openapi": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "module",
+        "http",
+        "database",
+        "data_access",
+        "redis",
+        "docker",
+        "openapi"
+      ]
+    },
+    "classification": {
+      "description": "File modification ownership, independent of manifest features.*.shared_files composition participation.",
+      "enum": [
+        "managed",
+        "shared",
+        "application"
+      ]
+    },
+    "component": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "responsibility": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "path",
+        "responsibility"
+      ]
+    },
+    "field": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "string",
+            "int",
+            "int64",
+            "float64",
+            "bool"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "type"
+      ]
+    },
+    "resource": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/field"
+          }
+        },
+        "methods": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "GET",
+              "POST",
+              "PUT",
+              "PATCH",
+              "DELETE"
+            ]
+          }
+        },
+        "migration_version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "persistent": {
+          "type": "boolean"
+        },
+        "path": {
+          "type": "string"
+        },
+        "route": {
+          "type": "string"
+        },
+        "storage": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "fields",
+        "methods",
+        "persistent",
+        "path",
+        "route",
+        "storage"
+      ]
+    },
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "classification": {
+          "$ref": "#/$defs/classification"
+        },
+        "generated": {
+          "type": "boolean"
+        },
+        "feature": {
+          "type": "string"
+        },
+        "modified": {
+          "type": "boolean",
+          "description": "Comparison with the recorded files[path].sha256. Omitted when no baseline exists, including .gbme.json (excluded from its own hash registry) and untracked files. Absence means unknown, never verified unmodified."
+        }
+      },
+      "required": [
+        "classification",
+        "generated"
+      ]
+    },
+    "ownership": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "default": {
+          "const": "application"
+        },
+        "files": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/file"
+          }
+        }
+      },
+      "required": [
+        "default",
+        "files"
+      ]
+    },
+    "shared_file": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "workflow": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "workflow"
+      ]
+    },
+    "extension_point": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "symbol": {
+          "type": "string"
+        },
+        "workflow": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "paths",
+        "symbol",
+        "workflow"
+      ]
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "requirement": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "requirement"
+      ]
+    },
+    "command": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "command": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "command"
+      ]
+    }
+  }
+}

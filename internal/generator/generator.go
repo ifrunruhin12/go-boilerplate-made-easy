@@ -34,15 +34,19 @@ type OwnedFile struct {
 type Feature struct {
 	Dependencies []string `json:"go_dependencies,omitempty"`
 	Requires     []string `json:"requires,omitempty"`
-	SharedFiles  []string `json:"shared_files,omitempty"`
+	// SharedFiles records feature integration and template composition paths.
+	// It does not assign ownership: managed files such as Dockerfile may appear.
+	SharedFiles []string `json:"shared_files,omitempty"`
 }
 type Manifest struct {
-	Schema    int                  `json:"schema"`
-	Generator string               `json:"generator"`
-	Project   config.Project       `json:"project"`
-	Resources []config.Resource    `json:"resources"`
-	Files     map[string]OwnedFile `json:"files"`
-	Features  map[string]Feature   `json:"features"`
+	Schema           int                  `json:"schema"`
+	Generator        string               `json:"generator"`
+	Project          config.Project       `json:"project"`
+	Resources        []config.Resource    `json:"resources"`
+	Files            map[string]OwnedFile `json:"files"`
+	Features         map[string]Feature   `json:"features"`
+	Ownership        map[string]Ownership `json:"ownership,omitempty"`
+	OwnershipDefault Ownership            `json:"ownership_default,omitempty"`
 }
 type artifact struct {
 	body    []byte
@@ -54,6 +58,8 @@ type Data struct {
 	Resource  config.Resource
 	Version   int
 	Spec      string
+	Context   ProjectContext
+	Generator string
 }
 type Engine struct{ Version string }
 
@@ -75,7 +81,11 @@ func rejectSymlinks(root, path string) error {
 }
 
 func render(name string, d Data) ([]byte, error) {
-	b, err := templates.ReadFile("templates/" + name + ".tmpl")
+	path := "templates/" + name + ".tmpl"
+	if name == "base/AGENTS.md" {
+		path = "templates/base/AGENTS.md"
+	}
+	b, err := templates.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +114,7 @@ func add(files map[string]artifact, path, name, feature string, d Data) error {
 	return nil
 }
 func (e Engine) compose(p config.Project, resources []config.Resource) (map[string]artifact, error) {
-	d := Data{Project: p, Resources: resources}
+	d := Data{Project: p, Resources: resources, Context: architecture(p, resources), Generator: e.Version}
 	files := map[string]artifact{}
 	if p.OpenAPI {
 		spec, err := OpenAPISpec(p, resources)
@@ -114,6 +124,7 @@ func (e Engine) compose(p config.Project, resources []config.Resource) (map[stri
 		d.Spec = string(spec)
 	}
 	specs := [][3]string{
+		{"AGENTS.md", "base/AGENTS.md", "core"},
 		{"go.mod", "base/go.mod", "core"}, {"cmd/server/main.go", "base/main.go", "core"},
 		{"internal/config/config.go", "base/config.go", "core"}, {"internal/config/config_test.go", "base/config_test.go", "core"},
 		{"internal/api/api.go", "base/api.go", "core"}, {"internal/api/api_test.go", "base/api_test.go", "core"},
@@ -169,7 +180,7 @@ func (e Engine) compose(p config.Project, resources []config.Resource) (map[stri
 	return files, nil
 }
 func manifest(p config.Project, rs []config.Resource, v string, files map[string]artifact) Manifest {
-	m := Manifest{Schema: 1, Generator: v, Project: p, Resources: rs, Files: map[string]OwnedFile{}, Features: map[string]Feature{"core": {}, "http": {Requires: []string{"core"}}}}
+	m := Manifest{Schema: ManifestSchema, Generator: v, Project: p, Resources: rs, Files: map[string]OwnedFile{}, Features: map[string]Feature{"core": {}, "http": {Requires: []string{"core"}}}, Ownership: map[string]Ownership{ManifestName: Managed}, OwnershipDefault: Application}
 	if p.HTTP == "gin" {
 		m.Features["http"] = Feature{Dependencies: []string{"github.com/gin-gonic/gin"}, Requires: []string{"core"}}
 	}
@@ -210,11 +221,15 @@ func manifest(p config.Project, rs []config.Resource, v string, files map[string
 	}
 	for _, r := range rs {
 		feature := m.Features["resource:"+r.Name]
-		feature.SharedFiles = []string{"internal/server/resources_gen.go"}
+		feature.SharedFiles = []string{"internal/server/resources_gen.go", "AGENTS.md"}
+		if p.OpenAPI {
+			feature.SharedFiles = append(feature.SharedFiles, "openapi.json", "internal/server/openapi.go")
+		}
 		m.Features["resource:"+r.Name] = feature
 	}
 	for path, a := range files {
 		m.Files[path] = OwnedFile{Feature: a.feature, SHA256: digest(a.body)}
+		m.Ownership[path] = classify(path, a.feature)
 	}
 	return m
 }
@@ -283,6 +298,7 @@ func (e Engine) New(ctx context.Context, parent string, p config.Project, verify
 			b, err := os.ReadFile(filepath.Join(stage, path))
 			if err == nil {
 				m.Files[path] = OwnedFile{Feature: "core", SHA256: digest(b)}
+				m.Ownership[path] = Shared
 			}
 		}
 		b, _ := json.MarshalIndent(m, "", "  ")
@@ -361,7 +377,7 @@ func Load(root string) (Manifest, error) {
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()
 	if err = dec.Decode(&m); err != nil {
-		return m, err
+		return m, fmt.Errorf("invalid %s: %w", ManifestName, err)
 	}
 	if err = dec.Decode(new(any)); err != io.EOF {
 		return m, fmt.Errorf("manifest must contain one JSON object")
@@ -369,8 +385,8 @@ func Load(root string) (Manifest, error) {
 	if m.Files == nil || m.Features == nil {
 		return m, fmt.Errorf("manifest is missing file ownership or feature metadata")
 	}
-	if m.Schema != 1 {
-		return m, fmt.Errorf("unsupported manifest schema %d", m.Schema)
+	if m.Schema != 1 && m.Schema != ManifestSchema {
+		return m, fmt.Errorf("unsupported manifest schema %d; supported: 1, %d; upgrade gbme for newer projects", m.Schema, ManifestSchema)
 	}
 	if err = m.Project.Validate(); err != nil {
 		return m, err
@@ -392,12 +408,18 @@ func Load(root string) (Manifest, error) {
 		}
 	}
 	for path, owned := range m.Files {
-		if filepath.IsAbs(path) || filepath.Clean(path) != path || strings.HasPrefix(path, "..") || strings.Contains(path, `\`) {
+		if !validOwnedPath(path) || path == ManifestName {
 			return m, fmt.Errorf("invalid owned file path %q", path)
 		}
 		if decoded, err := hex.DecodeString(owned.SHA256); err != nil || len(decoded) != 32 {
 			return m, fmt.Errorf("invalid ownership hash for %s", path)
 		}
+		if _, ok := m.Features[owned.Feature]; !ok {
+			return m, fmt.Errorf("unknown feature owner %q for %s", owned.Feature, path)
+		}
+	}
+	if err := validateOwnership(&m); err != nil {
+		return m, err
 	}
 	return m, nil
 }
@@ -422,6 +444,7 @@ func (e Engine) Add(ctx context.Context, root string, r config.Resource, verify 
 	if err != nil {
 		return err
 	}
+	legacy := m.Schema == 1
 	oldManifest, err := os.ReadFile(filepath.Join(root, ManifestName))
 	if err != nil {
 		return err
@@ -469,7 +492,7 @@ func (e Engine) Add(ctx context.Context, root string, r config.Resource, verify 
 	route := "internal/server/resources_gen.go"
 	for path, a := range files {
 		isOpenAPI := path == "openapi.json" || path == "internal/server/openapi.go"
-		if path == route || strings.HasPrefix(path, "internal/"+r.Name+"/") || (strings.HasPrefix(path, "migrations/") && strings.Contains(path, "_"+r.Name+".")) || (m.Project.OpenAPI && isOpenAPI) {
+		if path == "AGENTS.md" || path == route || strings.HasPrefix(path, "internal/"+r.Name+"/") || (strings.HasPrefix(path, "migrations/") && strings.Contains(path, "_"+r.Name+".")) || (m.Project.OpenAPI && isOpenAPI) {
 			updates[path] = a
 		}
 	}
@@ -479,7 +502,10 @@ func (e Engine) Add(ctx context.Context, root string, r config.Resource, verify 
 			return err
 		}
 		b, err := os.ReadFile(filepath.Join(root, path))
-		if path == route || (m.Project.OpenAPI && (path == "openapi.json" || path == "internal/server/openapi.go")) {
+		if m.Ownership[path] == Application {
+			return fmt.Errorf("refusing to regenerate application-owned file %s", path)
+		}
+		if path == route || (path == "AGENTS.md" && !(legacy && os.IsNotExist(err))) || (m.Project.OpenAPI && (path == "openapi.json" || path == "internal/server/openapi.go")) {
 			owner, ok := m.Files[path]
 			if err != nil || !ok || digest(b) != owner.SHA256 {
 				return fmt.Errorf("%s was modified; restore the generated file before regenerating", path)
@@ -532,8 +558,10 @@ func (e Engine) Add(ctx context.Context, root string, r config.Resource, verify 
 	m.Generator = e.Version
 	next := manifest(m.Project, rs, e.Version, files)
 	m.Features = next.Features
+	m.Schema = ManifestSchema
 	for path, a := range updates {
 		m.Files[path] = OwnedFile{a.feature, digest(a.body)}
+		m.Ownership[path] = next.Ownership[path]
 	}
 	if err = writeFiles(stage, updates, m); err != nil {
 		return err
@@ -618,8 +646,10 @@ func (e Engine) Add(ctx context.Context, root string, r config.Resource, verify 
 	// are moved atomically from staging rather than created exclusively.
 	renamed := []string{}
 	for _, path := range paths {
-		if m.Project.OpenAPI && (path == "openapi.json" || path == "internal/server/openapi.go") {
-			renamed = append(renamed, path)
+		if _, ok := originals[path]; ok {
+			if path != "AGENTS.md" {
+				renamed = append(renamed, path)
+			}
 			continue
 		}
 		dest := filepath.Join(root, path)
@@ -644,7 +674,11 @@ func (e Engine) Add(ctx context.Context, root string, r config.Resource, verify 
 			return rollback(err)
 		}
 	}
-	for _, path := range append(renamed, route, ManifestName) {
+	replacements := append(renamed, route)
+	if _, ok := originals["AGENTS.md"]; ok {
+		replacements = append(replacements, "AGENTS.md")
+	}
+	for _, path := range append(replacements, ManifestName) {
 		if err := checkOriginal(path); err != nil {
 			return rollback(err)
 		}

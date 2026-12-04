@@ -83,14 +83,14 @@ docker compose up --build
 |---|---|---|
 | stdlib | `net/http`, method/path routes and middleware | Passed |
 | Fiber v2 | Native app/groups/context/handlers and shutdown | Passed |
-| Gin | Native engine/groups/context/handlers and shutdown | Template parsing/formatting passed; compilation pending uncached dependency access |
+| Gin | Native engine/groups/context/handlers and shutdown | Local executable matrix passed; preview status retained |
 | none / none | HTTP-only in-memory GET/POST endpoints | Passed |
 | PostgreSQL / sql | pgx stdlib pool, parameterized typed repositories, transactions, migrations | Builds/unit tests passed; SQL exercised in standalone PostgreSQL; network integration blocked |
 | Redis | Optional go-redis client, readiness and cache read/write example | Passed with real client over RESP/net.Pipe fixture; external-service test pending |
 | Docker | Optional multi-stage, non-root image, selective Compose, health checks, migration service | Compose config validated; build/start pending Docker daemon/network access |
 | OpenAPI | Optional OpenAPI 3.0.3 document, embedded and served at GET /openapi.json | Passed (valid JSON spec, no extra dependency) |
 
-All three HTTP templates compose with PostgreSQL/sql, Redis and Docker. Gin is a **preview until its executable matrix passes**. GORM, sqlc, SQLite, MySQL and MongoDB are deliberately rejected with helpful errors. They are planned extensions, not advertised working integrations. The current release prioritizes complete PostgreSQL/sql and HTTP-only workflows over a large dependency matrix. See [research and decisions](docs/research.md) and [validation record](docs/validation.md).
+All three HTTP templates compose with PostgreSQL/sql, Redis and Docker. Gin remains a **preview**. GORM, sqlc, SQLite, MySQL and MongoDB are deliberately rejected with helpful errors. They are planned extensions, not advertised working integrations. The current release prioritizes complete PostgreSQL/sql and HTTP-only workflows over a large dependency matrix. See [research and decisions](docs/research.md) and [validation record](docs/validation.md).
 
 Core capabilities: typed environment configuration, slog JSON logging, strict request validation, response/error envelopes, request IDs, configurable timeouts/CORS, liveness/readiness, explicit dependency construction and graceful shutdown. Optional integrations: Redis, Docker and OpenAPI. Authentication/JWT, authorization, rate limiting, seeding, uploads, email, jobs, brokers, object storage and telemetry are not implemented. Public example endpoints need application-specific authorization before handling sensitive data.
 
@@ -104,6 +104,7 @@ Core capabilities: typed environment configuration, slog JSON logging, strict re
 | `gbme add resource NAME --fields ... --crud` | PostgreSQL-backed GET, POST, PUT, PATCH and DELETE |
 | `gbme list [frameworks\|databases\|features\|presets]` | Choices and validation status |
 | `gbme doctor [--project PATH] [--verify]` | Locate tools, inspect manifest, optionally tidy/test/build |
+| `gbme context [--project PATH] [--format text\|json\|markdown]` | Read architecture, resources, ownership and extension points offline |
 | `gbme version` | Generator version |
 
 Every command has `--help`. `new` accepts `--http`, `--database`, `--data-access`, `--redis`, `--docker`, `--openapi`, `--module`, `--dir`, `--preset`, `--interactive`, `--non-interactive` and `--verify`. `--orm` is a compatibility alias for `--data-access`; `--orm gorm` explains that GORM is not implemented. Explicit commands do not launch the wizard unless `--interactive` is provided. `--preset full` selects Fiber + PostgreSQL/sql + Redis + Docker; individual flags override preset defaults, including `--redis=false`, `--docker=false` and `--openapi=false`. `--openapi` generates an OpenAPI 3.0.3 document (openapi.json) and serves it at GET /openapi.json.
@@ -121,7 +122,7 @@ The second command requires a PostgreSQL project. Resource names are lowercase G
 
 Generated routes are registered at `/api/v1/NAME`. GET lists accept `limit` (default 20, max 100) and `offset`; persistent resources also have `GET/PUT/PATCH/DELETE /api/v1/NAME/{id}`. Responses use `{ "data": ... }` or `{ "error": { "code": ..., "message": ... } }`, with 201 for creates, 204 for deletes, 400 for invalid input (including an empty PATCH body) and 404 for absent records. PostgreSQL queries bind all values and quote generated identifiers. In-memory examples reset on restart and cap at 10,000 records.
 
-Each addition creates DTO/model, service/storage seam, framework-specific handler, unit tests and route registration; database resources additionally get a repository, service-gated integration test and up/down migrations. New migration versions account for existing manual migrations. Apply migrations and restart the server after adding resources. Existing domain code is preserved; only an unmodified generated route registry is replaced. A project lock protects concurrent gbme additions; failed verification publishes nothing. Ordinary publication failures roll back created files/registry. Multi-file additions are not crash-atomic; use version control and avoid editing the registry during generation.
+Each addition creates DTO/model, service/storage seam, framework-specific handler, unit tests and route registration; database resources additionally get a repository, service-gated integration test and up/down migrations. New migration versions account for existing manual migrations. Apply migrations and restart the server after adding resources. Existing domain code is preserved; the generated route registry, AGENTS.md and optional OpenAPI artifacts are refreshed after hash checks. A project lock protects concurrent gbme additions; failed verification publishes nothing. Ordinary publication failures roll back created and replaced files. Multi-file additions are not crash-atomic; use version control and avoid editing generated artifacts during generation.
 
 ## Generated architecture and configuration
 
@@ -134,12 +135,29 @@ internal/database/         PostgreSQL/sql client and transaction example (option
 internal/cache/            Redis client and cache example (optional)
 internal/<resource>/       DTO, service, handler, tests, optional repository
 migrations/                numbered SQL up/down pairs (PostgreSQL)
+AGENTS.md                  feature-aware architecture and agent instructions
 .gbme.json                 selections, resources, ownership and feature dependencies
 ```
 
 The generator separates Cobra command handling (`internal/cli`), capability choices and validation (`internal/config`), Bubble Tea state/navigation/views (`internal/wizard`), and rendering/composition/file publication (`internal/generator`). The wizard submits configuration through a small `Generator` interface implemented by the existing `Engine.New`; it does not render templates or publish files. Templates are embedded in the binary; framework implementations are separate files. Generated applications have no dependency on the TUI. Normal Go interfaces isolate storage; the application entry point supplies dependencies explicitly.
 
 Generated READMEs contain the complete env reference and workflows. Common variables are `HOST`, `PORT`, `READ_TIMEOUT`, `WRITE_TIMEOUT`, `IDLE_TIMEOUT`, `SHUTDOWN_TIMEOUT` and exact `CORS_ORIGINS`. PostgreSQL requires `DATABASE_URL` and supports `DB_MAX_OPEN`/`DB_MAX_IDLE`; Redis uses `REDIS_URL`, including `rediss://`. `.env.example` contains local-only example values. Native applications load exported variables: `set -a; . ./.env; set +a`. They do not implicitly read dotenv. Deploy secrets through your environment/secret manager and enable TLS in production.
+
+## Agent context and ownership
+
+Every new project receives a compact, generated `AGENTS.md` describing its selected infrastructure, actual package responsibilities, conventions, feature implementation steps and verification commands. `gbme add` refreshes it using the same edit/concurrent-edit and rollback protections as generated routes and OpenAPI.
+
+```sh
+gbme context                         # current project; no network or application startup
+gbme context --format json           # stable context schema 1
+gbme context --project ./my-api --format markdown
+```
+
+Manifest schema 2 adds explicit `managed`, `shared` and `application` file classifications while retaining feature ownership and hashes. Resource implementations and their migrations are application-owned; `server.go` is shared because it contains custom route wiring. Untracked files default to application ownership. Legacy schema 1 projects remain readable and upgrade on the next successful `add`. See the [schema, contracts and generated examples](docs/agent-context.md) and [JSON Schema](docs/context.schema.json). This layer provides offline context; it introduces no AI execution or LLM integration.
+
+Feature-level `features.*.shared_files` records composition independently of ownership, so a managed `Dockerfile` can appear there. Context's top-level `shared_files` documents ownership-level shared workflows. Context omits `modified` when no baseline hash exists, including `.gbme.json` and untracked files. Normal tracked files retain boolean hash-comparison results.
+
+Custom handlers and business logic belong in application-owned packages. Their registration requires a minimal edit in shared `internal/server/server.go`, inside `New`, before the catch-all and beside `registerResources`. Preserve existing middleware, health/readiness routes, generated resource registration and catch-all behavior. This is an explicit integration site, not an independent plugin or hook system.
 
 ## Migrations, Docker and pruning
 
@@ -156,6 +174,7 @@ go test ./...                        # generator, CLI, validation and executable
 GBME_MATRIX=1 go test -count=1 ./...   # stdlib/Fiber, Postgres, Redis, Docker combinations
 GBME_MATRIX=1 GBME_GIN_MATRIX=1 go test -count=1 ./... # include Gin; needs dependencies
 go test -race ./...
+go fmt ./...
 go vet ./...
 ```
 

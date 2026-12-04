@@ -11,7 +11,7 @@ type Choice struct {
 func HTTPChoices() []Choice {
 	return []Choice{
 		{"stdlib", "Standard library", "net/http routing, middleware and graceful shutdown."},
-		{"gin", "Gin (preview)", "Gin handlers and middleware; full executable validation is pending."},
+		{"gin", "Gin (preview)", "Gin handlers and middleware; preview HTTP option."},
 		{"fiber", "Fiber", "Fiber v2 routing, middleware and graceful shutdown."},
 	}
 }

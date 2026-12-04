@@ -310,6 +310,24 @@ func TestExecutableMatrix(t *testing.T) {
 			if err = e.Add(context.Background(), dir, r, true); err != nil {
 				t.Fatal(err)
 			}
+			c, err := Context(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for path, file := range c.Ownership.Files {
+				if path == ManifestName {
+					if file.Modified != nil {
+						t.Fatal("verified generation invented a manifest hash status")
+					}
+					continue
+				}
+				if file.Generated && (file.Modified == nil || *file.Modified) {
+					t.Fatalf("verified file hash mismatch: %s", path)
+				}
+			}
+			if sum, ok := c.Ownership.Files["go.sum"]; ok && (!sum.Generated || sum.Classification != Shared) {
+				t.Fatal("verified go.sum ownership")
+			}
 		})
 	}
 	if os.Getenv("GBME_GIN_MATRIX") == "1" {

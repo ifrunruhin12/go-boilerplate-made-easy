@@ -13,7 +13,7 @@ import (
 )
 
 func TestAddPreservesConcurrentSharedFileEdits(t *testing.T) {
-	for _, path := range []string{"openapi.json", "internal/server/openapi.go", "internal/server/resources_gen.go", ManifestName} {
+	for _, path := range []string{"openapi.json", "internal/server/openapi.go", "internal/server/resources_gen.go", "AGENTS.md", ManifestName} {
 		t.Run(path, func(t *testing.T) {
 			e, root, originals := openAPIProject(t)
 			t.Setenv("GBME_MUTATE_PATH", filepath.Join(root, path))
@@ -44,7 +44,7 @@ func TestAddPreservesConcurrentSharedFileEdits(t *testing.T) {
 }
 
 func TestAddRejectsModifiedOpenAPIFiles(t *testing.T) {
-	for _, path := range []string{"openapi.json", "internal/server/openapi.go"} {
+	for _, path := range []string{"openapi.json", "internal/server/openapi.go", "AGENTS.md"} {
 		t.Run(path, func(t *testing.T) {
 			e, root, _ := openAPIProject(t)
 			edit := []byte("user edit")
@@ -123,7 +123,7 @@ func openAPIProject(t *testing.T) (Engine, string, map[string][]byte) {
 		t.Fatal(err)
 	}
 	originals := map[string][]byte{}
-	for _, path := range []string{"openapi.json", "internal/server/openapi.go", "internal/server/resources_gen.go", ManifestName} {
+	for _, path := range []string{"openapi.json", "internal/server/openapi.go", "internal/server/resources_gen.go", "AGENTS.md", ManifestName} {
 		originals[path], err = os.ReadFile(filepath.Join(root, path))
 		if err != nil {
 			t.Fatal(err)

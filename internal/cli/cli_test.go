@@ -2,12 +2,65 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"go-boiletplate-made-easy/internal/generator"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestContextCommand(t *testing.T) {
+	parent := t.TempDir()
+	if _, err := execute(t, "new", "context-api", "--dir", parent, "--http", "fiber", "--database", "postgres", "--redis", "--docker", "--openapi"); err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(parent, "context-api")
+	if _, err := execute(t, "add", "resource", "products", "--project", root, "--fields", "name:string", "--crud"); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(root)
+	for _, format := range []string{"text", "json", "markdown"} {
+		args := []string{"context", "--format", format}
+		out, err := execute(t, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out, "go fmt ./...") || strings.Contains(out, "gofmt -w .") {
+			t.Fatalf("incorrect formatting instruction in %s", format)
+		}
+		again, err := execute(t, args...)
+		if err != nil || out != again {
+			t.Fatal("nondeterministic output", err)
+		}
+		if format == "json" {
+			var c generator.ProjectContext
+			dec := json.NewDecoder(strings.NewReader(out))
+			dec.DisallowUnknownFields()
+			if err := dec.Decode(&c); err != nil {
+				t.Fatal(err)
+			}
+			if c.Schema != 1 || c.ManifestSchema != 2 || len(c.Resources) != 1 || c.Resources[0].Name != "products" || c.Ownership.Files["internal/products/model.go"].Classification != generator.Application {
+				t.Fatal(c)
+			}
+			if c.Ownership.Files[generator.ManifestName].Modified != nil {
+				t.Fatal("CLI invents manifest modification status")
+			}
+		} else {
+			for _, want := range []string{"GBME context", "fiber", "PostgreSQL", "Redis", "internal/products/", "Extension points", "make migrate-up", "managed", "shared", "application"} {
+				if !strings.Contains(out, want) {
+					t.Fatalf("missing %s", want)
+				}
+			}
+		}
+	}
+	for _, args := range [][]string{{"context", "--format", "yaml"}, {"context", "extra"}, {"context", "--project", parent}} {
+		out, err := execute(t, args...)
+		if err == nil || out != "" {
+			t.Fatalf("%v: output %q error %v", args, out, err)
+		}
+	}
+}
 
 func execute(t *testing.T, args ...string) (string, error) {
 	t.Helper()

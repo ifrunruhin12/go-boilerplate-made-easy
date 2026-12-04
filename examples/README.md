@@ -8,7 +8,16 @@
 
 OpenAPI is available on all projects via `--openapi` or the wizard. It emits an OpenAPI 3.0.3 document (`openapi.json`) that is embedded and served at `GET /openapi.json`, with no additional dependency. Add it to any example when recreating: `gbme new my-api --openapi ...`.
 
-Each directory has its own Go module, generated manifest, README, configuration and tests. They were generated through the compiled CLI with `--verify`. No example imports the generator. Gin remains a template preview pending dependency access; use `gbme new gin-api --http gin --verify` to validate it in your environment.
+Each directory has its own Go module, schema 2 manifest, generated `AGENTS.md`
+agent guide, README, configuration and tests. They were generated through the
+compiled CLI with `--verify`. No example imports the generator. Gin remains a
+preview; use `gbme new gin-api --http gin --verify` to validate it in your
+environment.
+
+The checked-in examples are schema 2 compatibility fixtures for the current CLI.
+Schema 1 legacy fixtures live in `internal/generator/testdata/legacy-*` and are
+covered by the generator's compatibility tests; reading a legacy manifest never
+rewrites it, and the next successful `gbme add` upgrades it to schema 2.
 
 ```sh
 cd minimal

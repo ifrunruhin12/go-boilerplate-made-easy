@@ -105,7 +105,7 @@ func (m *Model) body() string {
 	case Review:
 		body := titleStyle.Render("Review your project") + "\n\n" + m.summary() + "\n\nIncludes config, logging, validation, CORS, health/readiness and graceful shutdown. Existing destinations are refused."
 		if m.state.Project.HTTP == "gin" {
-			body += "\n\nGin is a preview; executable validation remains pending."
+			body += "\n\nGin is a preview."
 		}
 		return body + "\n\nPress Enter to generate, or Esc to revise."
 	}

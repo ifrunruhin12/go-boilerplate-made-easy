@@ -70,7 +70,7 @@ func New(version string, in io.Reader, out io.Writer) *cobra.Command {
 		}
 		fmt.Fprintf(out, "Created %s (%s, %s/%s)\n", dir, p.HTTP, p.Database, p.DataAccess)
 		if p.HTTP == "gin" {
-			fmt.Fprintln(out, "Gin templates are implemented; the offline development environment could not compile their uncached dependency. Run gbme doctor --project", dir, "--verify.")
+			fmt.Fprintln(out, "Gin is a preview. Check generated tests and build with gbme doctor --project", dir, "--verify.")
 		}
 		if !verify {
 			fmt.Fprintln(out, "Source formatted. Dependency/build validation was skipped; use --verify when dependencies are available.")
@@ -102,7 +102,7 @@ func New(version string, in io.Reader, out io.Writer) *cobra.Command {
 	root.AddCommand(newCmd)
 	root.AddCommand(&cobra.Command{Use: "version", Short: "Print the generator version", Args: cobra.NoArgs, Run: func(*cobra.Command, []string) { fmt.Fprintln(out, "gbme", version) }})
 	root.AddCommand(&cobra.Command{Use: "list [frameworks|databases|features|presets]", Short: "List implemented choices and validation limits", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
-		groups := map[string]string{"frameworks": "stdlib: executable tests verified\nfiber: executable tests verified\ngin: implemented templates; executable validation requires uncached dependencies", "databases": "none/none: HTTP-only endpoints\npostgres/sql: pooled connections, repository CRUD, SQL migrations\nGORM, sqlc, SQLite, MySQL and MongoDB: planned", "features": "core: config, slog, JSON validation, request IDs, CORS, health/readiness, shutdown\nredis: optional client, cache example and integration tests\ndocker: optional multi-stage image and Compose; daemon execution needs Docker access\nopenapi: optional OpenAPI 3.0.3 document (openapi.json) served at GET /openapi.json; no extra dependencies\nresources: GET,POST,PUT,PATCH,DELETE with PostgreSQL; GET,POST in-memory endpoints", "presets": "full: Fiber + PostgreSQL/sql + Redis + Docker"}
+		groups := map[string]string{"frameworks": "stdlib: executable tests verified\nfiber: executable tests verified\ngin: implemented templates (preview); use --verify to test generated projects", "databases": "none/none: HTTP-only endpoints\npostgres/sql: pooled connections, repository CRUD, SQL migrations\nGORM, sqlc, SQLite, MySQL and MongoDB: planned", "features": "core: config, slog, JSON validation, request IDs, CORS, health/readiness, shutdown\nredis: optional client, cache example and integration tests\ndocker: optional multi-stage image and Compose; daemon execution needs Docker access\nopenapi: optional OpenAPI 3.0.3 document (openapi.json) served at GET /openapi.json; no extra dependencies\nresources: GET,POST,PUT,PATCH,DELETE with PostgreSQL; GET,POST in-memory endpoints", "presets": "full: Fiber + PostgreSQL/sql + Redis + Docker"}
 		names := []string{"frameworks", "databases", "features", "presets"}
 		if len(args) > 0 {
 			if _, ok := groups[args[0]]; !ok {
@@ -162,6 +162,20 @@ func New(version string, in io.Reader, out io.Writer) *cobra.Command {
 		add.AddCommand(command)
 	}
 	root.AddCommand(add)
+	var contextProject, contextFormat string
+	contextCmd := &cobra.Command{Use: "context", Short: "Describe a generated project's architecture and ownership offline", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
+		if contextFormat != "text" && contextFormat != "json" && contextFormat != "markdown" {
+			return fmt.Errorf("unknown context format %q; choose text, json, or markdown", contextFormat)
+		}
+		c, err := generator.Context(contextProject)
+		if err != nil {
+			return err
+		}
+		return generator.WriteContext(out, c, contextFormat)
+	}}
+	contextCmd.Flags().StringVar(&contextProject, "project", ".", "GBME project directory")
+	contextCmd.Flags().StringVar(&contextFormat, "format", "text", "Output format: text, json, markdown")
+	root.AddCommand(contextCmd)
 	var doctorProject string
 	var doctorVerify bool
 	doctor := &cobra.Command{Use: "doctor", Short: "Inspect local tools and optionally test a generated project", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {

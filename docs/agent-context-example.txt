@@ -1,0 +1,151 @@
+# toolbox — GBME context
+
+Context schema: 1; manifest schema: 2; generator: 0.1.0
+Module: toolbox
+HTTP: fiber (supported)
+Database: PostgreSQL via database/sql with pgx/v5 driver; one shared *sql.DB pool
+Cache: Redis via internal/cache.Client (go-redis/v9)
+Features: core, database, docker, http, redis, resource:products, resource:users
+
+## Architecture
+- internal/api/api.go: Envelope, Success, Failure, Decode, validation, pagination and error mapping.
+- internal/cache/cache.go: Open, Ping, Get, Set and Example; keys use gbme: prefix and positive TTLs.
+- internal/config/config.go: Load validates exported environment variables; it does not read .env.
+- internal/database/database.go: Open configures and pings the pool; Transaction scopes commit/rollback.
+- compose.yaml: Dockerfile builds a non-root server; Compose starts selected services and checks health.
+- cmd/server/main.go: run constructs dependencies, starts HTTP, handles signals and drains requests before closing clients.
+- internal/server/server.go: New owns routing, middleware, health/readiness and the server lifecycle.
+- migrations/: Numbered up/down SQL, applied separately from application startup.
+- internal/database/notes.go: AddNote demonstrates parameterized SQL in a transaction.
+- internal/products/: model.go DTOs, service.go business rules/Store, handler.go HTTP and tests; Repository using shared *sql.DB.
+- internal/users/: model.go DTOs, service.go business rules/Store, handler.go HTTP and tests; MemoryStore (bounded example; resets on restart).
+- internal/server/resources_gen.go: registerResources wires generated handlers, services and stores.
+- cmd/server.run creates the slog logger, calls config.Load and builds server.Dependencies once.
+- database.Open pings at startup; inject deps.DB into NewRepository. Reuse database.Transaction for atomic work.
+- cache.Open pings at startup; reuse deps.Cache.Get/Set with request context and a positive TTL.
+- server.New builds middleware and routes; requests flow through middleware -> Handler -> Service -> Store -> api envelope.
+- SIGINT/SIGTERM triggers bounded HTTP shutdown before deferred dependency closure.
+- Compose waits for the one-shot migrate service before starting HTTP.
+
+## Capabilities
+- GET /health is liveness; GET /ready checks enabled dependencies with a two-second deadline.
+- CORS uses exact CORS_ORIGINS; X-Request-ID is generated per request; OPTIONS is handled centrally.
+- JSON bodies are limited to 1 MiB; api.Decode rejects unknown fields and trailing JSON.
+- api.Success and api.Failure wrap JSON; panics and storage failures use error envelopes.
+- slog JSON logs include request ID, method, path, status and duration.
+- Environment validation, HTTP timeouts and graceful shutdown are already provided.
+- PostgreSQL pool, parameterized SQL, transaction helper and numbered golang-migrate migrations.
+- Redis client and GET /api/v1/cache/example; cache misses populate a value with a 60-second TTL.
+- Multi-stage Dockerfile and Docker Compose with only selected services.
+
+## Resources
+- internal/products/: /api/v1/products [DELETE, GET, PATCH, POST, PUT]; Repository using shared *sql.DB
+- internal/users/: /api/v1/users [GET, POST]; MemoryStore (bounded example; resets on restart)
+
+## Ownership
+Untracked files default to application; ignored build/VCS directories are omitted.
+- .dockerignore: managed
+- .env.example: shared
+- .gbme.json: managed (modification status unknown)
+- .gitignore: shared
+- AGENTS.md: shared
+- Dockerfile: managed
+- GBME-LICENSE.txt: managed
+- Makefile: shared
+- README.md: shared
+- cmd/server/main.go: managed
+- compose.yaml: managed
+- go.mod: shared
+- go.sum: shared
+- internal/api/api.go: managed
+- internal/api/api_test.go: managed
+- internal/cache/cache.go: managed
+- internal/cache/cache_test.go: managed
+- internal/config/config.go: managed
+- internal/config/config_test.go: managed
+- internal/database/database.go: managed
+- internal/database/database_test.go: managed
+- internal/database/notes.go: managed
+- internal/products/handler.go: application
+- internal/products/handler_test.go: application
+- internal/products/model.go: application
+- internal/products/repository.go: application
+- internal/products/repository_test.go: application
+- internal/products/service.go: application
+- internal/products/service_test.go: application
+- internal/server/resources_gen.go: shared
+- internal/server/server.go: shared
+- internal/server/server_test.go: managed
+- internal/users/handler.go: application
+- internal/users/handler_test.go: application
+- internal/users/model.go: application
+- internal/users/service.go: application
+- internal/users/service_test.go: application
+- migrations/000001_notes.down.sql: managed
+- migrations/000001_notes.up.sql: managed
+- migrations/000002_products.down.sql: application
+- migrations/000002_products.up.sql: application
+
+## Shared files
+- .env.example: Document application variables; config.Load reads exported variables.
+- .gitignore: Add application-specific ignore rules.
+- AGENTS.md: Generated context; gbme add refreshes it with hash protection. Put personal instructions in a separate application document.
+- Makefile: Add application tasks alongside generated run/test/build targets.
+- README.md: Project documentation; add application usage. gbme add preserves it.
+- go.mod: Add application dependencies with Go tooling; keep the generated Go minimum version.
+- go.sum: Maintained by Go tooling when dependencies require checksums.
+- internal/server/resources_gen.go: Use gbme add; never hand-edit this hash-protected registry.
+- internal/server/server.go: Keep custom handlers and business logic in application-owned packages. Register them with a minimal integration edit in internal/server/server.go inside New on app (*fiber.App), before the catch-all, beside registerResources. Preserve existing middleware, health/readiness routes, generated resource registration (registerResources), and catch-all behavior. Route registration is an explicit integration site, not an independent plugin or hook system.
+
+## Extension points
+- dependencies [cmd/server/main.go, internal/server/server.go; run / Dependencies / New]: Reuse existing dependencies in application constructors. A genuinely new dependency requires a deliberate coordinated infrastructure change to run and Dependencies, including shutdown; no plugin hook exists.
+- middleware [internal/server/server.go; New]: Existing explicit integration site: app.Use installs middleware before routes. Extend deliberately here; no external middleware registry exists.
+- migrations [migrations/; ]: Create application SQL with NAME=add_index make migrate-create. gbme add allocates resource migrations after the highest existing version. Never rewrite applied migrations.
+- resources [internal/server/resources_gen.go; registerResources]: Use gbme add endpoint NAME --fields name:string --verify; GBME wires Handler -> Service -> MemoryStore and refreshes generated context. For persistence use gbme add resource NAME --fields name:string --crud --verify, then make migrate-up.
+- routes [internal/server/server.go; New]: Keep custom handlers and business logic in application-owned packages. Register them with a minimal integration edit in internal/server/server.go inside New on app (*fiber.App), before the catch-all, beside registerResources. Preserve existing middleware, health/readiness routes, generated resource registration (registerResources), and catch-all behavior. Route registration is an explicit integration site, not an independent plugin or hook system.
+- store:products [internal/products/service.go; Store / NewService]: Implement Store in the application package and inject it; unit tests can use MemoryStore or a failingStore. Keep HTTP concerns in Handler.
+- store:users [internal/users/service.go; Store / NewService]: Implement Store in the application package and inject it; unit tests can use MemoryStore or a failingStore. Keep HTTP concerns in Handler.
+
+## Conventions
+- Use lowercase resource package names under internal/<name>; exported Go names use PascalCase and JSON/SQL fields use snake_case.
+- Keep Record and pointer-valued Input DTOs in model.go; Input.Validate distinguishes missing fields from zero/false values.
+- Put business rules in Service, storage behind its Store interface, and HTTP decoding/status handling in Handler.
+- Inject dependencies explicitly: NewHandler(NewService(store)); use the existing server.Dependencies.
+- Reuse api.Decode, api.Page, api.ID, api.Success, api.Failure and api.ErrorResponse; map missing records to api.ErrNotFound.
+- Handler.Register owns /api/v1/<name> routes; keep resources_gen.go generated.
+- Manifest features.*.shared_files records feature integration and composition independently of ownership classifications. Managed files can appear in these lists.
+- POST returns 201; successful JSON reads/updates return 200; DELETE returns an empty 204 when enabled.
+- Persistent repositories accept *sql.DB, use context-aware parameterized queries and translate sql.ErrNoRows to api.ErrNotFound. PUT replaces fields; PATCH keeps omitted fields and rejects empty input.
+
+## Environment
+- CORS_ORIGINS: optional comma-separated exact http(s) origins; empty denies cross-origin requests
+- DATABASE_URL: required PostgreSQL URL
+- DB_MAX_IDLE: default 5; must not exceed DB_MAX_OPEN
+- DB_MAX_OPEN: default 10
+- HOST: default 0.0.0.0
+- IDLE_TIMEOUT: default 60s
+- PORT: default 8080
+- POSTGRES_PASSWORD: required by Compose; local example supplied in .env.example
+- READ_TIMEOUT: default 10s
+- REDIS_URL: default redis://localhost:6379/0; rediss:// supported
+- SHUTDOWN_TIMEOUT: default 10s
+- TEST_DATABASE_URL: optional disposable database for integration tests
+- TEST_REDIS_URL: optional Redis instance for integration tests
+- WRITE_TIMEOUT: default 15s
+
+## Development and verification
+- build: make build
+- compose_down: docker compose down
+- compose_migrate: docker compose build && docker compose run --rm migrate
+- compose_up: docker compose up --build
+- dependencies: go mod tidy
+- environment: cp .env.example .env; set -a; . ./.env; set +a
+- format: go fmt ./...
+- migrate_create: NAME=add_index make migrate-create
+- migrate_down: make migrate-down
+- migrate_status: make migrate-status
+- migrate_up: make migrate-up
+- race: go test -race ./...
+- run: go run ./cmd/server
+- test: go test ./...
+- vet: go vet ./...

@@ -1,0 +1,295 @@
+{
+  "schema": 1,
+  "generator": "0.1.0",
+  "project": {
+    "name": "toolbox",
+    "module": "toolbox",
+    "http": "fiber",
+    "database": "postgres",
+    "data_access": "sql",
+    "redis": true,
+    "docker": true,
+    "openapi": false
+  },
+  "resources": [
+    {
+      "name": "products",
+      "fields": [
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "price",
+          "type": "float64"
+        },
+        {
+          "name": "quantity",
+          "type": "int64"
+        },
+        {
+          "name": "active",
+          "type": "bool"
+        }
+      ],
+      "methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "migration_version": 2,
+      "persistent": true
+    },
+    {
+      "name": "users",
+      "fields": [
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "email",
+          "type": "string"
+        }
+      ],
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "persistent": false
+    }
+  ],
+  "files": {
+    ".dockerignore": {
+      "feature": "docker",
+      "sha256": "7f196c754f0a14e299eaf5d291b8282d6a6deea1cd15f78675001448b5a5141a"
+    },
+    ".env.example": {
+      "feature": "core",
+      "sha256": "a057e2f4b450f62019ef5051d71fd8c0b4eb0bdd4bcf0c69cf138978ddb17096"
+    },
+    ".gitignore": {
+      "feature": "core",
+      "sha256": "478d92cd9a9c722bf1fe94c926bcad4274cda46baf2ccc8078803224ff9dcd33"
+    },
+    "Dockerfile": {
+      "feature": "docker",
+      "sha256": "e466f5e46c02f305469ba53e6831eac141f402b7b2edb7593e43982b55b5b799"
+    },
+    "GBME-LICENSE.txt": {
+      "feature": "core",
+      "sha256": "c266233575dba65eb7938c495abc11a402d5d2af0c58e355999bf2297beaac4c"
+    },
+    "Makefile": {
+      "feature": "core",
+      "sha256": "f4dc1e97d3c78cc627639838aaaecb69745c279542c6e4892cc1b7be47733c0e"
+    },
+    "README.md": {
+      "feature": "core",
+      "sha256": "25003567e5931df17eb87b3aac237f9a7ee4078421a1fb3832953cff20b9707b"
+    },
+    "cmd/server/main.go": {
+      "feature": "core",
+      "sha256": "ddc55d7719f9f1e9888a87e5ee32606c726499ef2bb0c338a2ab839f2bd38072"
+    },
+    "compose.yaml": {
+      "feature": "docker",
+      "sha256": "19d17c36962df1b4f83722c4f3fefae110af1c43153dabdd51a455682ce556a4"
+    },
+    "go.mod": {
+      "feature": "core",
+      "sha256": "a1b009caafea123f07932a8d7eede7798ff9e565d921aaee8826e54210deb03b"
+    },
+    "go.sum": {
+      "feature": "core",
+      "sha256": "7510b8871dcf5b1a7f7e9ddff0f6a00c983f391911da115c5b1dae429622060a"
+    },
+    "internal/api/api.go": {
+      "feature": "core",
+      "sha256": "723cac4dadac52cd5842d86cfa36c5b6f26350d418786592a14f1174cb6d4221"
+    },
+    "internal/api/api_test.go": {
+      "feature": "core",
+      "sha256": "2e4f6a3cc174a01fef7b8c6ac4f796e0e51f2cdccd5969581f4ecb4a5615eeb1"
+    },
+    "internal/cache/cache.go": {
+      "feature": "redis",
+      "sha256": "ff873af3beb41bacb9ca0ae883152feca9d5aea396523f00669b42bf10f152f5"
+    },
+    "internal/cache/cache_test.go": {
+      "feature": "redis",
+      "sha256": "91de9bc17fa3c1e995a628ae5cf8895ae5932c933f103d0eb615348b64bb9522"
+    },
+    "internal/config/config.go": {
+      "feature": "core",
+      "sha256": "a4a421d79c69e2af364085b9413a4c6de62dfe65dee45dbdfe44015bdce778cb"
+    },
+    "internal/config/config_test.go": {
+      "feature": "core",
+      "sha256": "0d8c7a466dd7e40f3326df6b3f5c7b5e152d8c403f4f372edf1d6d89f9154c0c"
+    },
+    "internal/database/database.go": {
+      "feature": "database",
+      "sha256": "a123b1c21e2584cf2dbf8db60f3c87323245e72db027bea96fb5478724f60ddc"
+    },
+    "internal/database/database_test.go": {
+      "feature": "database",
+      "sha256": "fa17e631cc3ec21530cb99f3d1e0d44af1d0b3de284609c81c1386f1f93c6bea"
+    },
+    "internal/database/notes.go": {
+      "feature": "database",
+      "sha256": "9f55b490b775bfcc75b532e1fc1d0798ae14656cf99334997cdb47d76deae235"
+    },
+    "internal/products/handler.go": {
+      "feature": "resource:products",
+      "sha256": "8242905550a69b4dda565a0e0a0b0e6cb1eb266b6b6938eafe98c5d666641eaf"
+    },
+    "internal/products/handler_test.go": {
+      "feature": "resource:products",
+      "sha256": "a2401ee9e5a53015c2d708f65514e6b91e42c60552b298c52979a30b2afc2df8"
+    },
+    "internal/products/model.go": {
+      "feature": "resource:products",
+      "sha256": "d8d4c7839b250266a07c13d46ea3737924256f1a0f95b895ae0935ce852aaf2a"
+    },
+    "internal/products/repository.go": {
+      "feature": "resource:products",
+      "sha256": "93606a65f9f4cc4fd9a14d075fae56f2a5794c6b1d8866af03413ed088ccbfbd"
+    },
+    "internal/products/repository_test.go": {
+      "feature": "resource:products",
+      "sha256": "71d4c54362ad88d0fb9b3d992318d9276b96a71dbb593e49c772f33a3f52c3e3"
+    },
+    "internal/products/service.go": {
+      "feature": "resource:products",
+      "sha256": "3d7adea196c829a96be4339acaa88e47bd381a52c97ed23b141ec673d104b715"
+    },
+    "internal/products/service_test.go": {
+      "feature": "resource:products",
+      "sha256": "1669bc3d0f0979a25fe3c6dbc8ade8484912b81c5ad73c16ae573221d657cd49"
+    },
+    "internal/server/resources_gen.go": {
+      "feature": "http",
+      "sha256": "39cd3d2e44b72a44284bfe21f3a9fa90243e45ea34202785fccceb055f099947"
+    },
+    "internal/server/server.go": {
+      "feature": "http",
+      "sha256": "fe43f0d091c50caa61d3a7c10b6dc1fe73e628f96e8fe395aefeb3b025761c45"
+    },
+    "internal/server/server_test.go": {
+      "feature": "http",
+      "sha256": "51eb98ee3fee26982e9c7d09c5241762905cc36e9331a783b1cdaf7a24fdf9f6"
+    },
+    "internal/users/handler.go": {
+      "feature": "resource:users",
+      "sha256": "148dcd29cee104e5f19d5f64fe9701acb42ba59e925a481308afe0dec9138cb4"
+    },
+    "internal/users/handler_test.go": {
+      "feature": "resource:users",
+      "sha256": "ed3c3cb00bb16ff74b27bbf7dc31d6569af92a2049cb20267f7160ae9e459550"
+    },
+    "internal/users/model.go": {
+      "feature": "resource:users",
+      "sha256": "a960671f6a328592e58f1e28dbc3ff2e7cbafa79d2e648ca0a1ee7bb04e5d144"
+    },
+    "internal/users/service.go": {
+      "feature": "resource:users",
+      "sha256": "3fee1fd90a8d1c0fb3a8546b695375176ec7d99915225bc0521fb282c3c7408c"
+    },
+    "internal/users/service_test.go": {
+      "feature": "resource:users",
+      "sha256": "2109b9ee9b1bd5badce0a4d7fbc831294c444c5fd02775c054195cc8f6c9b583"
+    },
+    "migrations/000001_notes.down.sql": {
+      "feature": "database",
+      "sha256": "8a8427485a610b8e78f3ea2c68c2f9ce79d66eeaa06e8077f9931c04d5c14cfb"
+    },
+    "migrations/000001_notes.up.sql": {
+      "feature": "database",
+      "sha256": "603fb998c4a3a7fd22ae02a407e1b972c7ac29f76dc2d1befc0c52b7f32db8e7"
+    },
+    "migrations/000002_products.down.sql": {
+      "feature": "resource:products",
+      "sha256": "e448a245e9ab7de91e82ca22dda06ccca00efc6824b3516d3efea5932caced7a"
+    },
+    "migrations/000002_products.up.sql": {
+      "feature": "resource:products",
+      "sha256": "0ea551e98a9387cdb14b7fb503ab1cd88b43423c9ada99858b80df195e259e03"
+    }
+  },
+  "features": {
+    "core": {},
+    "database": {
+      "go_dependencies": [
+        "github.com/jackc/pgx/v5"
+      ],
+      "requires": [
+        "core"
+      ],
+      "shared_files": [
+        "cmd/server/main.go",
+        "internal/config/config.go",
+        "internal/config/config_test.go",
+        "internal/server/server.go",
+        "internal/server/server_test.go",
+        "go.mod",
+        ".env.example",
+        "README.md",
+        "Dockerfile",
+        "compose.yaml"
+      ]
+    },
+    "docker": {
+      "requires": [
+        "core"
+      ]
+    },
+    "http": {
+      "go_dependencies": [
+        "github.com/gofiber/fiber/v2"
+      ],
+      "requires": [
+        "core"
+      ]
+    },
+    "redis": {
+      "go_dependencies": [
+        "github.com/redis/go-redis/v9"
+      ],
+      "requires": [
+        "core"
+      ],
+      "shared_files": [
+        "cmd/server/main.go",
+        "internal/config/config.go",
+        "internal/config/config_test.go",
+        "internal/server/server.go",
+        "internal/server/server_test.go",
+        "go.mod",
+        ".env.example",
+        "README.md",
+        "Dockerfile",
+        "compose.yaml"
+      ]
+    },
+    "resource:products": {
+      "requires": [
+        "http",
+        "database"
+      ],
+      "shared_files": [
+        "internal/server/resources_gen.go"
+      ]
+    },
+    "resource:users": {
+      "requires": [
+        "http"
+      ],
+      "shared_files": [
+        "internal/server/resources_gen.go"
+      ]
+    }
+  }
+}

@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "generator": "0.1.0",
   "project": {
     "name": "postgres-api",
@@ -52,6 +52,10 @@
       "feature": "core",
       "sha256": "478d92cd9a9c722bf1fe94c926bcad4274cda46baf2ccc8078803224ff9dcd33"
     },
+    "AGENTS.md": {
+      "feature": "core",
+      "sha256": "9472d7cfb1666c5532bd652ccb953acb512851f09476b9649d4dabbce9a38aa5"
+    },
     "Dockerfile": {
       "feature": "docker",
       "sha256": "e466f5e46c02f305469ba53e6831eac141f402b7b2edb7593e43982b55b5b799"
@@ -66,7 +70,7 @@
     },
     "README.md": {
       "feature": "core",
-      "sha256": "ad558b66a6427847e5b7f3ce1b8568d99b2b3d43273e540dc84fcff29ae9c3e6"
+      "sha256": "a4e756f18b6a1fc8a1cac840b54f96f8107a52bfc82785fb12f0626cd30d329d"
     },
     "cmd/server/main.go": {
       "feature": "core",
@@ -74,7 +78,7 @@
     },
     "compose.yaml": {
       "feature": "docker",
-      "sha256": "a0f6b216fb6b69b090e545946fa91bc699e513f625a84de7d37ea3bdd0bc4010"
+      "sha256": "583685c33f56e7f0ce94872d3a09907cedd15ab23fa8d56161329286e0b6fc42"
     },
     "go.mod": {
       "feature": "core",
@@ -146,7 +150,7 @@
     },
     "internal/server/server.go": {
       "feature": "http",
-      "sha256": "a6d9ae85b7ec00600f7ad8490800f3c1704fb65091f445a7f8272616f00530ea"
+      "sha256": "ff4c5eaa16765bd743cb8e4863cc7c075a32fadea42cf3de9801a1fbc55543e4"
     },
     "internal/server/server_test.go": {
       "feature": "http",
@@ -207,8 +211,46 @@
         "database"
       ],
       "shared_files": [
-        "internal/server/resources_gen.go"
+        "internal/server/resources_gen.go",
+        "AGENTS.md"
       ]
     }
-  }
+  },
+  "ownership": {
+    ".dockerignore": "managed",
+    ".env.example": "shared",
+    ".gbme.json": "managed",
+    ".gitignore": "shared",
+    "AGENTS.md": "shared",
+    "Dockerfile": "managed",
+    "GBME-LICENSE.txt": "managed",
+    "Makefile": "shared",
+    "README.md": "shared",
+    "cmd/server/main.go": "managed",
+    "compose.yaml": "managed",
+    "go.mod": "shared",
+    "go.sum": "shared",
+    "internal/api/api.go": "managed",
+    "internal/api/api_test.go": "managed",
+    "internal/config/config.go": "managed",
+    "internal/config/config_test.go": "managed",
+    "internal/database/database.go": "managed",
+    "internal/database/database_test.go": "managed",
+    "internal/database/notes.go": "managed",
+    "internal/products/handler.go": "application",
+    "internal/products/handler_test.go": "application",
+    "internal/products/model.go": "application",
+    "internal/products/repository.go": "application",
+    "internal/products/repository_test.go": "application",
+    "internal/products/service.go": "application",
+    "internal/products/service_test.go": "application",
+    "internal/server/resources_gen.go": "shared",
+    "internal/server/server.go": "shared",
+    "internal/server/server_test.go": "managed",
+    "migrations/000001_notes.down.sql": "managed",
+    "migrations/000001_notes.up.sql": "managed",
+    "migrations/000002_products.down.sql": "application",
+    "migrations/000002_products.up.sql": "application"
+  },
+  "ownership_default": "application"
 }

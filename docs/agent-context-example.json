@@ -1,0 +1,642 @@
+{
+  "schema": 1,
+  "manifest_schema": 2,
+  "generator": "0.1.0",
+  "project": {
+    "name": "toolbox",
+    "module": "toolbox",
+    "http": "fiber",
+    "database": "postgres",
+    "data_access": "sql",
+    "redis": true,
+    "docker": true,
+    "openapi": false
+  },
+  "http_status": "supported",
+  "database": "PostgreSQL via database/sql with pgx/v5 driver; one shared *sql.DB pool",
+  "cache": "Redis via internal/cache.Client (go-redis/v9)",
+  "features": [
+    "core",
+    "database",
+    "docker",
+    "http",
+    "redis",
+    "resource:products",
+    "resource:users"
+  ],
+  "components": [
+    {
+      "name": "api",
+      "path": "internal/api/api.go",
+      "responsibility": "Envelope, Success, Failure, Decode, validation, pagination and error mapping."
+    },
+    {
+      "name": "cache",
+      "path": "internal/cache/cache.go",
+      "responsibility": "Open, Ping, Get, Set and Example; keys use gbme: prefix and positive TTLs."
+    },
+    {
+      "name": "configuration",
+      "path": "internal/config/config.go",
+      "responsibility": "Load validates exported environment variables; it does not read .env."
+    },
+    {
+      "name": "database",
+      "path": "internal/database/database.go",
+      "responsibility": "Open configures and pings the pool; Transaction scopes commit/rollback."
+    },
+    {
+      "name": "docker",
+      "path": "compose.yaml",
+      "responsibility": "Dockerfile builds a non-root server; Compose starts selected services and checks health."
+    },
+    {
+      "name": "entrypoint",
+      "path": "cmd/server/main.go",
+      "responsibility": "run constructs dependencies, starts HTTP, handles signals and drains requests before closing clients."
+    },
+    {
+      "name": "http",
+      "path": "internal/server/server.go",
+      "responsibility": "New owns routing, middleware, health/readiness and the server lifecycle."
+    },
+    {
+      "name": "migrations",
+      "path": "migrations/",
+      "responsibility": "Numbered up/down SQL, applied separately from application startup."
+    },
+    {
+      "name": "notes_example",
+      "path": "internal/database/notes.go",
+      "responsibility": "AddNote demonstrates parameterized SQL in a transaction."
+    },
+    {
+      "name": "resource:products",
+      "path": "internal/products/",
+      "responsibility": "model.go DTOs, service.go business rules/Store, handler.go HTTP and tests; Repository using shared *sql.DB."
+    },
+    {
+      "name": "resource:users",
+      "path": "internal/users/",
+      "responsibility": "model.go DTOs, service.go business rules/Store, handler.go HTTP and tests; MemoryStore (bounded example; resets on restart)."
+    },
+    {
+      "name": "resource_registry",
+      "path": "internal/server/resources_gen.go",
+      "responsibility": "registerResources wires generated handlers, services and stores."
+    }
+  ],
+  "resources": [
+    {
+      "name": "products",
+      "fields": [
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "price",
+          "type": "float64"
+        },
+        {
+          "name": "quantity",
+          "type": "int64"
+        },
+        {
+          "name": "active",
+          "type": "bool"
+        }
+      ],
+      "methods": [
+        "DELETE",
+        "GET",
+        "PATCH",
+        "POST",
+        "PUT"
+      ],
+      "migration_version": 2,
+      "persistent": true,
+      "path": "internal/products/",
+      "route": "/api/v1/products",
+      "storage": "Repository using shared *sql.DB"
+    },
+    {
+      "name": "users",
+      "fields": [
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "email",
+          "type": "string"
+        }
+      ],
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "persistent": false,
+      "path": "internal/users/",
+      "route": "/api/v1/users",
+      "storage": "MemoryStore (bounded example; resets on restart)"
+    }
+  ],
+  "ownership": {
+    "default": "application",
+    "files": {
+      ".dockerignore": {
+        "classification": "managed",
+        "generated": true,
+        "feature": "docker",
+        "modified": false
+      },
+      ".env.example": {
+        "classification": "shared",
+        "generated": true,
+        "feature": "core",
+        "modified": false
+      },
+      ".gbme.json": {
+        "classification": "managed",
+        "generated": true
+      },
+      ".gitignore": {
+        "classification": "shared",
+        "generated": true,
+        "feature": "core",
+        "modified": false
+      },
+      "AGENTS.md": {
+        "classification": "shared",
+        "generated": true,
+        "feature": "core",
+        "modified": false
+      },
+      "Dockerfile": {
+        "classification": "managed",
+        "generated": true,
+        "feature": "docker",
+        "modified": false
+      },
+      "GBME-LICENSE.txt": {
+        "classification": "managed",
+        "generated": true,
+        "feature": "core",
+        "modified": false
+      },
+      "Makefile": {
+        "classification": "shared",
+        "generated": true,
+        "feature": "core",
+        "modified": false
+      },
+      "README.md": {
+        "classification": "shared",
+        "generated": true,
+        "feature": "core",
+        "modified": false
+      },
+      "cmd/server/main.go": {
+        "classification": "managed",
+        "generated": true,
+        "feature": "core",
+        "modified": false
+      },
+      "compose.yaml": {
+        "classification": "managed",
+        "generated": true,
+        "feature": "docker",
+        "modified": false
+      },
+      "go.mod": {
+        "classification": "shared",
+        "generated": true,
+        "feature": "core",
+        "modified": false
+      },
+      "go.sum": {
+        "classification": "shared",
+        "generated": true,
+        "feature": "core",
+        "modified": false
+      },
+      "internal/api/api.go": {
+        "classification": "managed",
+        "generated": true,
+        "feature": "core",
+        "modified": false
+      },
+      "internal/api/api_test.go": {
+        "classification": "managed",
+        "generated": true,
+        "feature": "core",
+        "modified": false
+      },
+      "internal/cache/cache.go": {
+        "classification": "managed",
+        "generated": true,
+        "feature": "redis",
+        "modified": false
+      },
+      "internal/cache/cache_test.go": {
+        "classification": "managed",
+        "generated": true,
+        "feature": "redis",
+        "modified": false
+      },
+      "internal/config/config.go": {
+        "classification": "managed",
+        "generated": true,
+        "feature": "core",
+        "modified": false
+      },
+      "internal/config/config_test.go": {
+        "classification": "managed",
+        "generated": true,
+        "feature": "core",
+        "modified": false
+      },
+      "internal/database/database.go": {
+        "classification": "managed",
+        "generated": true,
+        "feature": "database",
+        "modified": false
+      },
+      "internal/database/database_test.go": {
+        "classification": "managed",
+        "generated": true,
+        "feature": "database",
+        "modified": false
+      },
+      "internal/database/notes.go": {
+        "classification": "managed",
+        "generated": true,
+        "feature": "database",
+        "modified": false
+      },
+      "internal/products/handler.go": {
+        "classification": "application",
+        "generated": true,
+        "feature": "resource:products",
+        "modified": false
+      },
+      "internal/products/handler_test.go": {
+        "classification": "application",
+        "generated": true,
+        "feature": "resource:products",
+        "modified": false
+      },
+      "internal/products/model.go": {
+        "classification": "application",
+        "generated": true,
+        "feature": "resource:products",
+        "modified": false
+      },
+      "internal/products/repository.go": {
+        "classification": "application",
+        "generated": true,
+        "feature": "resource:products",
+        "modified": false
+      },
+      "internal/products/repository_test.go": {
+        "classification": "application",
+        "generated": true,
+        "feature": "resource:products",
+        "modified": false
+      },
+      "internal/products/service.go": {
+        "classification": "application",
+        "generated": true,
+        "feature": "resource:products",
+        "modified": false
+      },
+      "internal/products/service_test.go": {
+        "classification": "application",
+        "generated": true,
+        "feature": "resource:products",
+        "modified": false
+      },
+      "internal/server/resources_gen.go": {
+        "classification": "shared",
+        "generated": true,
+        "feature": "http",
+        "modified": false
+      },
+      "internal/server/server.go": {
+        "classification": "shared",
+        "generated": true,
+        "feature": "http",
+        "modified": false
+      },
+      "internal/server/server_test.go": {
+        "classification": "managed",
+        "generated": true,
+        "feature": "http",
+        "modified": false
+      },
+      "internal/users/handler.go": {
+        "classification": "application",
+        "generated": true,
+        "feature": "resource:users",
+        "modified": false
+      },
+      "internal/users/handler_test.go": {
+        "classification": "application",
+        "generated": true,
+        "feature": "resource:users",
+        "modified": false
+      },
+      "internal/users/model.go": {
+        "classification": "application",
+        "generated": true,
+        "feature": "resource:users",
+        "modified": false
+      },
+      "internal/users/service.go": {
+        "classification": "application",
+        "generated": true,
+        "feature": "resource:users",
+        "modified": false
+      },
+      "internal/users/service_test.go": {
+        "classification": "application",
+        "generated": true,
+        "feature": "resource:users",
+        "modified": false
+      },
+      "migrations/000001_notes.down.sql": {
+        "classification": "managed",
+        "generated": true,
+        "feature": "database",
+        "modified": false
+      },
+      "migrations/000001_notes.up.sql": {
+        "classification": "managed",
+        "generated": true,
+        "feature": "database",
+        "modified": false
+      },
+      "migrations/000002_products.down.sql": {
+        "classification": "application",
+        "generated": true,
+        "feature": "resource:products",
+        "modified": false
+      },
+      "migrations/000002_products.up.sql": {
+        "classification": "application",
+        "generated": true,
+        "feature": "resource:products",
+        "modified": false
+      }
+    }
+  },
+  "shared_files": [
+    {
+      "path": ".env.example",
+      "workflow": "Document application variables; config.Load reads exported variables."
+    },
+    {
+      "path": ".gitignore",
+      "workflow": "Add application-specific ignore rules."
+    },
+    {
+      "path": "AGENTS.md",
+      "workflow": "Generated context; gbme add refreshes it with hash protection. Put personal instructions in a separate application document."
+    },
+    {
+      "path": "Makefile",
+      "workflow": "Add application tasks alongside generated run/test/build targets."
+    },
+    {
+      "path": "README.md",
+      "workflow": "Project documentation; add application usage. gbme add preserves it."
+    },
+    {
+      "path": "go.mod",
+      "workflow": "Add application dependencies with Go tooling; keep the generated Go minimum version."
+    },
+    {
+      "path": "go.sum",
+      "workflow": "Maintained by Go tooling when dependencies require checksums."
+    },
+    {
+      "path": "internal/server/resources_gen.go",
+      "workflow": "Use gbme add; never hand-edit this hash-protected registry."
+    },
+    {
+      "path": "internal/server/server.go",
+      "workflow": "Keep custom handlers and business logic in application-owned packages. Register them with a minimal integration edit in internal/server/server.go inside New on app (*fiber.App), before the catch-all, beside registerResources. Preserve existing middleware, health/readiness routes, generated resource registration (registerResources), and catch-all behavior. Route registration is an explicit integration site, not an independent plugin or hook system."
+    }
+  ],
+  "extension_points": [
+    {
+      "name": "dependencies",
+      "paths": [
+        "cmd/server/main.go",
+        "internal/server/server.go"
+      ],
+      "symbol": "run / Dependencies / New",
+      "workflow": "Reuse existing dependencies in application constructors. A genuinely new dependency requires a deliberate coordinated infrastructure change to run and Dependencies, including shutdown; no plugin hook exists."
+    },
+    {
+      "name": "middleware",
+      "paths": [
+        "internal/server/server.go"
+      ],
+      "symbol": "New",
+      "workflow": "Existing explicit integration site: app.Use installs middleware before routes. Extend deliberately here; no external middleware registry exists."
+    },
+    {
+      "name": "migrations",
+      "paths": [
+        "migrations/"
+      ],
+      "symbol": "",
+      "workflow": "Create application SQL with NAME=add_index make migrate-create. gbme add allocates resource migrations after the highest existing version. Never rewrite applied migrations."
+    },
+    {
+      "name": "resources",
+      "paths": [
+        "internal/server/resources_gen.go"
+      ],
+      "symbol": "registerResources",
+      "workflow": "Use gbme add endpoint NAME --fields name:string --verify; GBME wires Handler -\u003e Service -\u003e MemoryStore and refreshes generated context. For persistence use gbme add resource NAME --fields name:string --crud --verify, then make migrate-up."
+    },
+    {
+      "name": "routes",
+      "paths": [
+        "internal/server/server.go"
+      ],
+      "symbol": "New",
+      "workflow": "Keep custom handlers and business logic in application-owned packages. Register them with a minimal integration edit in internal/server/server.go inside New on app (*fiber.App), before the catch-all, beside registerResources. Preserve existing middleware, health/readiness routes, generated resource registration (registerResources), and catch-all behavior. Route registration is an explicit integration site, not an independent plugin or hook system."
+    },
+    {
+      "name": "store:products",
+      "paths": [
+        "internal/products/service.go"
+      ],
+      "symbol": "Store / NewService",
+      "workflow": "Implement Store in the application package and inject it; unit tests can use MemoryStore or a failingStore. Keep HTTP concerns in Handler."
+    },
+    {
+      "name": "store:users",
+      "paths": [
+        "internal/users/service.go"
+      ],
+      "symbol": "Store / NewService",
+      "workflow": "Implement Store in the application package and inject it; unit tests can use MemoryStore or a failingStore. Keep HTTP concerns in Handler."
+    }
+  ],
+  "capabilities": [
+    "GET /health is liveness; GET /ready checks enabled dependencies with a two-second deadline.",
+    "CORS uses exact CORS_ORIGINS; X-Request-ID is generated per request; OPTIONS is handled centrally.",
+    "JSON bodies are limited to 1 MiB; api.Decode rejects unknown fields and trailing JSON.",
+    "api.Success and api.Failure wrap JSON; panics and storage failures use error envelopes.",
+    "slog JSON logs include request ID, method, path, status and duration.",
+    "Environment validation, HTTP timeouts and graceful shutdown are already provided.",
+    "PostgreSQL pool, parameterized SQL, transaction helper and numbered golang-migrate migrations.",
+    "Redis client and GET /api/v1/cache/example; cache misses populate a value with a 60-second TTL.",
+    "Multi-stage Dockerfile and Docker Compose with only selected services."
+  ],
+  "conventions": [
+    "Use lowercase resource package names under internal/\u003cname\u003e; exported Go names use PascalCase and JSON/SQL fields use snake_case.",
+    "Keep Record and pointer-valued Input DTOs in model.go; Input.Validate distinguishes missing fields from zero/false values.",
+    "Put business rules in Service, storage behind its Store interface, and HTTP decoding/status handling in Handler.",
+    "Inject dependencies explicitly: NewHandler(NewService(store)); use the existing server.Dependencies.",
+    "Reuse api.Decode, api.Page, api.ID, api.Success, api.Failure and api.ErrorResponse; map missing records to api.ErrNotFound.",
+    "Handler.Register owns /api/v1/\u003cname\u003e routes; keep resources_gen.go generated.",
+    "Manifest features.*.shared_files records feature integration and composition independently of ownership classifications. Managed files can appear in these lists.",
+    "POST returns 201; successful JSON reads/updates return 200; DELETE returns an empty 204 when enabled.",
+    "Persistent repositories accept *sql.DB, use context-aware parameterized queries and translate sql.ErrNoRows to api.ErrNotFound. PUT replaces fields; PATCH keeps omitted fields and rejects empty input."
+  ],
+  "lifecycle": [
+    "cmd/server.run creates the slog logger, calls config.Load and builds server.Dependencies once.",
+    "database.Open pings at startup; inject deps.DB into NewRepository. Reuse database.Transaction for atomic work.",
+    "cache.Open pings at startup; reuse deps.Cache.Get/Set with request context and a positive TTL.",
+    "server.New builds middleware and routes; requests flow through middleware -\u003e Handler -\u003e Service -\u003e Store -\u003e api envelope.",
+    "SIGINT/SIGTERM triggers bounded HTTP shutdown before deferred dependency closure.",
+    "Compose waits for the one-shot migrate service before starting HTTP."
+  ],
+  "environment": [
+    {
+      "name": "CORS_ORIGINS",
+      "requirement": "optional comma-separated exact http(s) origins; empty denies cross-origin requests"
+    },
+    {
+      "name": "DATABASE_URL",
+      "requirement": "required PostgreSQL URL"
+    },
+    {
+      "name": "DB_MAX_IDLE",
+      "requirement": "default 5; must not exceed DB_MAX_OPEN"
+    },
+    {
+      "name": "DB_MAX_OPEN",
+      "requirement": "default 10"
+    },
+    {
+      "name": "HOST",
+      "requirement": "default 0.0.0.0"
+    },
+    {
+      "name": "IDLE_TIMEOUT",
+      "requirement": "default 60s"
+    },
+    {
+      "name": "PORT",
+      "requirement": "default 8080"
+    },
+    {
+      "name": "POSTGRES_PASSWORD",
+      "requirement": "required by Compose; local example supplied in .env.example"
+    },
+    {
+      "name": "READ_TIMEOUT",
+      "requirement": "default 10s"
+    },
+    {
+      "name": "REDIS_URL",
+      "requirement": "default redis://localhost:6379/0; rediss:// supported"
+    },
+    {
+      "name": "SHUTDOWN_TIMEOUT",
+      "requirement": "default 10s"
+    },
+    {
+      "name": "TEST_DATABASE_URL",
+      "requirement": "optional disposable database for integration tests"
+    },
+    {
+      "name": "TEST_REDIS_URL",
+      "requirement": "optional Redis instance for integration tests"
+    },
+    {
+      "name": "WRITE_TIMEOUT",
+      "requirement": "default 15s"
+    }
+  ],
+  "commands": [
+    {
+      "name": "build",
+      "command": "make build"
+    },
+    {
+      "name": "compose_down",
+      "command": "docker compose down"
+    },
+    {
+      "name": "compose_migrate",
+      "command": "docker compose build \u0026\u0026 docker compose run --rm migrate"
+    },
+    {
+      "name": "compose_up",
+      "command": "docker compose up --build"
+    },
+    {
+      "name": "dependencies",
+      "command": "go mod tidy"
+    },
+    {
+      "name": "environment",
+      "command": "cp .env.example .env; set -a; . ./.env; set +a"
+    },
+    {
+      "name": "format",
+      "command": "go fmt ./..."
+    },
+    {
+      "name": "migrate_create",
+      "command": "NAME=add_index make migrate-create"
+    },
+    {
+      "name": "migrate_down",
+      "command": "make migrate-down"
+    },
+    {
+      "name": "migrate_status",
+      "command": "make migrate-status"
+    },
+    {
+      "name": "migrate_up",
+      "command": "make migrate-up"
+    },
+    {
+      "name": "race",
+      "command": "go test -race ./..."
+    },
+    {
+      "name": "run",
+      "command": "go run ./cmd/server"
+    },
+    {
+      "name": "test",
+      "command": "go test ./..."
+    },
+    {
+      "name": "vet",
+      "command": "go vet ./..."
+    }
+  ],
+  "warnings": []
+}

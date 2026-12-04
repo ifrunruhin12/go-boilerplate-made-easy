@@ -74,7 +74,7 @@ func New(c config.Config, d Dependencies) *Server {
 				return f.Status(403).JSON(api.Failure("cors_denied", "origin is not allowed"))
 			}
 			f.Set("Access-Control-Allow-Origin", origin)
-			f.Set("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS")
+			f.Set("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS")
 			f.Set("Access-Control-Allow-Headers", "Content-Type,Authorization,X-Request-ID")
 			f.Set("Access-Control-Expose-Headers", "X-Request-ID")
 		}
