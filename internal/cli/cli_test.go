@@ -97,17 +97,29 @@ func TestCLIProjectDefaults(t *testing.T) {
 }
 func TestFullPreset(t *testing.T) {
 	root := t.TempDir()
-	if _, err := execute(t, "new", "full", "--dir", root, "--preset", "full", "--non-interactive"); err != nil {
+	t.Setenv("PATH", t.TempDir())
+	t.Setenv("GOPROXY", "off")
+	out, err := execute(t, "new", "full", "--dir", root, "--preset", "full", "--non-interactive")
+	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := generator.Load(filepath.Join(root, "full"))
+	project := filepath.Join(root, "full")
+	m, err := generator.Load(project)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if m.Project.HTTP != "fiber" || m.Project.Database != "postgres" || !m.Project.Redis || !m.Project.Docker {
 		t.Fatal(m.Project)
 	}
+	sum, err := os.ReadFile(filepath.Join(project, "go.sum"))
+	if err != nil || len(sum) == 0 || m.Ownership["go.sum"] != generator.Shared {
+		t.Fatalf("full preset did not publish shared module checksums: %v", err)
+	}
+	if strings.Contains(out, "go mod tidy") {
+		t.Fatalf("unexpected project setup instructions: %s", out)
+	}
 }
+
 func TestInvalidFlags(t *testing.T) {
 	for _, args := range [][]string{{"new"}, {"new", "name", "--unknown"}, {"new", "name", "--http", "echo"}, {"new", "name", "--database", "postgres", "--orm", "gorm"}, {"new", "name", "--orm", "sql", "--data-access", "none"}, {"new", "name", "--interactive", "--non-interactive"}, {"new", "name", "--preset", "bad"}, {"add", "resource", "products", "--fields", "name:string"}, {"add", "endpoint", "users", "--fields", "name:string", "--method", "PATCH"}, {"list", "bad"}, {"doctor", "--verify"}} {
 		if _, err := execute(t, args...); err == nil {

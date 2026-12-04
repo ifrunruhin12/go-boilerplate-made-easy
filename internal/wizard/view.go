@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	"go-boiletplate-made-easy/internal/config"
 )
 
 var (
@@ -35,9 +36,6 @@ func NextSteps(s State, dir string) []string {
 	if s.Project.Docker {
 		return append(commands, "cp .env.example .env", "docker compose up --build")
 	}
-	if !s.Verify {
-		commands = append(commands, "go mod tidy")
-	}
 	commands = append(commands, "cp .env.example .env")
 	if s.Project.Database != "none" || s.Project.Redis {
 		commands = append(commands, "# Edit .env to match your running services.")
@@ -58,7 +56,11 @@ func (m *Model) summary() string {
 	if dir == "" {
 		dir = filepath.Join(m.state.Parent, p.Name)
 	}
-	return fmt.Sprintf("Project:     %s\nOutput:      %s\nModule:      %s\nHTTP:        %s\nDatabase:    %s\nData access: %s\nRedis:       %s\nDocker:      %s\nOpenAPI:     %s\nVerify:      %s", p.Name, dir, p.Module, p.HTTP, p.Database, p.DataAccess, enabled(p.Redis), enabled(p.Docker), enabled(p.OpenAPI), enabled(m.state.Verify))
+	return projectConfiguration(p, dir) + "\nVerify:      " + enabled(m.state.Verify)
+}
+
+func projectConfiguration(p config.Project, dir string) string {
+	return fmt.Sprintf("Project:     %s\nOutput:      %s\nModule:      %s\nHTTP:        %s\nDatabase:    %s\nData access: %s\nRedis:       %s\nDocker:      %s\nOpenAPI:     %s", p.Name, cleanTerminalText(dir), p.Module, p.HTTP, p.Database, p.DataAccess, enabled(p.Redis), enabled(p.Docker), enabled(p.OpenAPI))
 }
 
 func (m *Model) body() string {
@@ -68,19 +70,17 @@ func (m *Model) body() string {
 			return m.spinner.View() + " Canceling; waiting for generator cleanup..."
 		}
 		if m.state.Verify {
-			return m.spinner.View() + " Generating and verifying project...\n\nResolving dependencies, running tests and building in a staging directory. This may need network access."
+			return m.spinner.View() + " Generating and verifying project...\n\nRunning tests and building in a staging directory. Go may download needed dependencies."
 		}
 		return m.spinner.View() + " Generating project...\n\nRendering and formatting selected templates, then publishing files."
 	case canceled:
 		return "Canceled."
 	case failed:
 		return errorStyle.Render("Generation failed") + "\n\n" + ansi.Strip(m.err.Error()) + "\n\nThe generator did not report a completed project. Review the error before retrying."
+	case opening:
+		return titleStyle.Render("Open a GBME project") + "\n\nEnter the project directory. It defaults to the current directory.\n\n" + m.input.View()
 	case succeeded:
-		body := titleStyle.Render("Project generated successfully!") + "\n\n" + m.summary()
-		if !m.state.Verify {
-			body += "\n\nSource formatted; dependency, test and build verification was skipped."
-		}
-		return body + "\n\nNext steps:\n  " + strings.Join(NextSteps(m.state, m.dir), "\n  ")
+		return m.projectBody()
 	}
 	var title, description string
 	switch m.step {
@@ -101,7 +101,7 @@ func (m *Model) body() string {
 	case OpenAPI:
 		title, description = "Generate OpenAPI?", "Emits an OpenAPI 3.0.3 document at openapi.json and serves it at GET /openapi.json. No extra dependencies."
 	case Verify:
-		title, description = "Verify before publishing?", "Run go mod tidy, generated tests and a build in staging. Requires Go and dependency access; failed verification removes staged output."
+		title, description = "Verify before publishing?", "Run generated tests and a build in staging. Go may download needed dependencies. A failure removes the staged project."
 	case Review:
 		body := titleStyle.Render("Review your project") + "\n\n" + m.summary() + "\n\nIncludes config, logging, validation, CORS, health/readiness and graceful shutdown. Existing destinations are refused."
 		if m.state.Project.HTTP == "gin" {
@@ -154,7 +154,10 @@ func (m *Model) footer() string {
 		return "Ctrl+C cancel"
 	}
 	if m.phase == succeeded {
-		return "Enter exit | Up/Down scroll"
+		return m.projectFooter()
+	}
+	if m.phase == opening {
+		return "Enter open | Esc back | Ctrl+C exit"
 	}
 	if m.phase == failed {
 		return "Esc review | Enter exit | Up/Down scroll"
@@ -162,7 +165,10 @@ func (m *Model) footer() string {
 	if m.phase == canceled {
 		return ""
 	}
-	if m.step == Name || m.step == Directory {
+	if m.step == Name {
+		return "Enter next | Ctrl+O open project | PgUp/PgDn scroll | Ctrl+C exit"
+	}
+	if m.step == Directory {
 		return "Enter next | Esc back | PgUp/PgDn scroll | Ctrl+C exit"
 	}
 	if m.step == Review {
@@ -182,11 +188,16 @@ func (m *Model) refreshViewport() {
 	m.viewport.SetWidth(m.contentWidth())
 	header, footer := m.wrapped(m.header()), m.wrapped(m.footer())
 	h := max(1, m.height-lipgloss.Height(header)-lipgloss.Height(footer)-4)
-	if m.err != nil && m.phase == editing {
+	if m.err != nil && (m.phase == editing || m.phase == opening) {
 		h -= lipgloss.Height(m.wrapped(m.err.Error())) + 1
 	}
 	m.viewport.SetHeight(max(1, h))
-	m.viewport.SetContent(m.wrapped(m.body()))
+	body := m.body()
+	width := m.contentWidth()
+	if body != m.viewportBody || width != m.viewportWidth || m.noColor != m.viewportNoColor {
+		m.viewportBody, m.viewportWidth, m.viewportNoColor = body, width, m.noColor
+		m.viewport.SetContent(m.wrapped(body))
+	}
 }
 
 func (m *Model) View() tea.View {
@@ -194,8 +205,8 @@ func (m *Model) View() tea.View {
 	rendered := *m
 	rendered.refreshViewport()
 	body := rendered.viewport.View()
-	if m.err != nil && m.phase == editing {
-		body += "\n\n" + m.wrapped(errorStyle.Render(m.err.Error()))
+	if m.err != nil && (m.phase == editing || m.phase == opening) {
+		body += "\n\n" + m.wrapped(errorStyle.Render(cleanTerminalText(m.err.Error())))
 	}
 	content := m.wrapped(m.header()) + "\n\n" + body + "\n\n" + m.wrapped(mutedStyle.Render(m.footer()))
 	v := tea.NewView(content)

@@ -8,9 +8,9 @@ import (
 	"unicode"
 )
 
-func resolveDestination(parent, name string) (string, error) {
+func resolveDirectory(parent string) (string, error) {
 	if strings.TrimSpace(parent) == "" {
-		return "", fmt.Errorf("enter an existing parent directory, for example .")
+		return "", fmt.Errorf("enter an existing directory, for example .")
 	}
 	if strings.ContainsFunc(parent, unicode.IsControl) {
 		return "", fmt.Errorf("directory paths cannot contain control characters")
@@ -26,18 +26,26 @@ func resolveDestination(parent, name string) (string, error) {
 	}
 	abs, err := filepath.Abs(parent)
 	if err != nil {
-		return "", fmt.Errorf("resolve output directory: %w", err)
+		return "", fmt.Errorf("resolve directory: %w", err)
 	}
 	info, err := os.Stat(abs)
 	if err != nil {
-		return "", fmt.Errorf("open parent directory: %w; choose an existing directory", err)
+		return "", fmt.Errorf("open directory: %w; choose an existing directory", err)
 	}
 	if !info.IsDir() {
 		return "", fmt.Errorf("%s is a file; choose an existing directory", abs)
 	}
 	abs, err = filepath.EvalSymlinks(abs)
 	if err != nil {
-		return "", fmt.Errorf("resolve parent directory: %w", err)
+		return "", fmt.Errorf("resolve directory: %w", err)
+	}
+	return abs, nil
+}
+
+func resolveDestination(parent, name string) (string, error) {
+	abs, err := resolveDirectory(parent)
+	if err != nil {
+		return "", err
 	}
 	target := filepath.Join(abs, name)
 	if _, err := os.Lstat(target); err == nil {

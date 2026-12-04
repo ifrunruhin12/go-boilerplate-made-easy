@@ -134,7 +134,7 @@ Commands from the project root:
 - compose_down: `docker compose down`.
 - compose_migrate: `docker compose build && docker compose run --rm migrate`.
 - compose_up: `docker compose up --build`.
-- dependencies: `go mod tidy`.
+- dependencies: `go mod download`.
 - environment: `cp .env.example .env; set -a; . ./.env; set +a`.
 - format: `go fmt ./...`.
 - migrate_create: `NAME=add_index make migrate-create`.

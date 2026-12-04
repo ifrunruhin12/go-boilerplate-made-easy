@@ -772,8 +772,8 @@ func TestManifestBaselinesOnlyForGeneratedFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// No --verify, so no go.sum baseline exists. The file may or may not be
-	// present on disk; neither shape may invent a modification status.
+	// This project has no dependencies, so no go.sum baseline exists.
+	// Context must not invent a modification status for an untracked file.
 	for _, path := range []string{"notes.txt", "internal/custom/logic.go"} {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(root, path)), 0755); err != nil {
 			t.Fatal(err)

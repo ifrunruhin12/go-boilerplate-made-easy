@@ -73,9 +73,9 @@ func New(version string, in io.Reader, out io.Writer) *cobra.Command {
 			fmt.Fprintln(out, "Gin is a preview. Check generated tests and build with gbme doctor --project", dir, "--verify.")
 		}
 		if !verify {
-			fmt.Fprintln(out, "Source formatted. Dependency/build validation was skipped; use --verify when dependencies are available.")
+			fmt.Fprintln(out, "Source formatted and module metadata included. Use --verify to test and build when dependencies are available.")
 		}
-		fmt.Fprintf(out, "Next: cd %s\n      go mod tidy\n      cp .env.example .env\n      set -a; . ./.env; set +a\n", dir)
+		fmt.Fprintf(out, "Next: cd %s\n      cp .env.example .env\n      set -a; . ./.env; set +a\n", dir)
 		if p.Database != "none" {
 			fmt.Fprintln(out, "      make migrate-up  # after starting PostgreSQL")
 		}
@@ -98,7 +98,7 @@ func New(version string, in io.Reader, out io.Writer) *cobra.Command {
 	f.BoolVar(&p.OpenAPI, "openapi", false, "Generate an OpenAPI 3.0.3 document (openapi.json) served at /openapi.json")
 	f.BoolVar(&interactive, "interactive", false, "Launch the terminal wizard with these flags as initial choices")
 	f.BoolVar(&nonInteractive, "non-interactive", false, "Never prompt; suitable for CI")
-	f.BoolVar(&verify, "verify", false, "Resolve dependencies, run generated tests and build before publication")
+	f.BoolVar(&verify, "verify", false, "Download dependencies as needed, run generated tests and build before publication")
 	root.AddCommand(newCmd)
 	root.AddCommand(&cobra.Command{Use: "version", Short: "Print the generator version", Args: cobra.NoArgs, Run: func(*cobra.Command, []string) { fmt.Fprintln(out, "gbme", version) }})
 	root.AddCommand(&cobra.Command{Use: "list [frameworks|databases|features|presets]", Short: "List implemented choices and validation limits", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
@@ -175,7 +175,7 @@ func New(version string, in io.Reader, out io.Writer) *cobra.Command {
 	}}
 	contextCmd.Flags().StringVar(&contextProject, "project", ".", "GBME project directory")
 	contextCmd.Flags().StringVar(&contextFormat, "format", "text", "Output format: text, json, markdown")
-	root.AddCommand(contextCmd)
+	root.AddCommand(contextCmd, verifyCommand())
 	var doctorProject string
 	var doctorVerify bool
 	doctor := &cobra.Command{Use: "doctor", Short: "Inspect local tools and optionally test a generated project", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
@@ -208,7 +208,7 @@ func New(version string, in io.Reader, out io.Writer) *cobra.Command {
 		return nil
 	}}
 	doctor.Flags().StringVar(&doctorProject, "project", "", "Inspect a generated project manifest")
-	doctor.Flags().BoolVar(&doctorVerify, "verify", false, "Run go mod tidy, tests and build in the project")
+	doctor.Flags().BoolVar(&doctorVerify, "verify", false, "Resolve module metadata, then run tests and build in the project")
 	root.AddCommand(doctor)
 	return root
 }

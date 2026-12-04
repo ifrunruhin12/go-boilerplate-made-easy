@@ -2,8 +2,10 @@ package generator
 
 import (
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"strings"
+	"unicode"
 )
 
 const ManifestSchema = 2
@@ -30,8 +32,10 @@ func classify(path, feature string) Ownership {
 	}
 }
 
-func validOwnedPath(path string) bool {
-	return path != "" && path != "." && !filepath.IsAbs(path) && filepath.Clean(path) == path && !strings.HasPrefix(path, "..") && !strings.Contains(path, `\`)
+// ValidProjectPath reports whether a path is a normalized, portable project-relative file path.
+func ValidProjectPath(path string) bool {
+	return path != "." && fs.ValidPath(path) && filepath.IsLocal(path) &&
+		!strings.ContainsAny(path, `\:`) && strings.IndexFunc(path, unicode.IsControl) == -1
 }
 
 // validateOwnership checks that ownership metadata is complete and consistent.
@@ -67,7 +71,7 @@ func validateOwnership(m *Manifest) error {
 	}
 	strict := m.Schema != 1
 	for path := range m.Ownership {
-		if !validOwnedPath(path) {
+		if !ValidProjectPath(path) {
 			return fmt.Errorf("invalid ownership path %q", path)
 		}
 		if path != ManifestName {

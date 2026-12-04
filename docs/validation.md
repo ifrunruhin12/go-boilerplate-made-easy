@@ -1,5 +1,107 @@
 # Validation record
 
+## Milestone 2.1 interactive project inspection
+
+The following passed with Go 1.27.4 on Linux. The Go checks used
+`GOCACHE=/tmp/gbme-verify-buildcache`, `GOPROXY=off`, and `GONOPROXY=none`.
+
+```sh
+go fmt ./...
+go test -count=1 ./...
+go test -count=1 -race ./...
+go vet ./...
+go build ./...
+git diff --check
+```
+
+- Model tests cover summary fields and ownership, canonical text and JSON
+  context, context errors and scrolling, all verification statuses, strict
+  mode, running and timed-out Go reports, cancellation, and existing projects.
+- An interactive tmux PTY walkthrough generated a full preset with OpenAPI,
+  opened context in both formats, completed offline and Go verification, and
+  showed a strict-mode warning with its affected file. The walkthrough resized
+  the terminal to 45×15 during Go verification and scrolled the result.
+- A second PTY run opened an existing project and canceled a delayed Go test
+  process with Esc. The process exited and the wizard returned to the summary.
+- The built binary also passed non-interactive generation, both context formats,
+  and offline, JSON, Go, and strict Go verification outside the wizard.
+
+## Go dependency metadata follow-up
+
+The original module template listed direct dependencies and curated indirect
+pins. Only generation with `--verify` ran module resolution. On an old full
+preset, `go mod download` produced 14 checksum lines and read-only package
+loading still failed. The same failure reproduced with Gin, Fiber, PostgreSQL,
+and Redis individually. Stdlib without dependencies passed. A scratch
+`go mod tidy` removed the curated `testify` pin in several configurations.
+
+Go 1.24.13 generated the bundled dependency metadata using
+`go list -mod=mod -deps -test ./...` across Linux, macOS, and Windows package
+loads. The refresh checked the Go directive and every existing pin. An offline
+run of the read-only module matrix with Go 1.24.13 passed all 12 configurations.
+
+The following passed with Go 1.27.4 on Linux, using
+`GOCACHE=/tmp/gbme-verify-buildcache`, `GOPROXY=off`, and `GONOPROXY=none`.
+
+```sh
+go test -count=1 ./...
+go test -count=1 -race ./...
+go vet ./...
+go build ./...
+git diff --check
+GBME_MATRIX=1 GBME_GIN_MATRIX=1 go test -count=1 ./...
+```
+
+- A fresh full-preset CLI run generated 53 checksum lines with no Go executable
+  on PATH and an empty module cache. With Go 1.24.13 and a warm cache,
+  `go test ./...`, `go vet ./...`, `go build ./...`, and
+  `gbme verify --go --strict --format json` passed without dependency preparation.
+- Removing the full preset's checksum file, then supplying only `/go.mod`
+  checksums, produced `module_metadata` failures for test, vet, and build.
+  Default and Go verification preserved the project files in both cases.
+- A local fixture proxy regression distinguishes missing metadata from a cold
+  cache and confirms that verifier scratch files are removed. A cold-cache
+  `new --verify` failure removes its staging directory.
+- The generated Dockerfile uses the bundled metadata and a read-only Go build.
+  Docker image builds and live service checks were outside this validation.
+
+## Milestone 2 project verification
+
+Run the following with Go 1.27.4 on Linux. Local validation set
+`GOCACHE=/tmp/gbme-verify-buildcache` to keep the build cache writable.
+
+```sh
+go test -count=1 ./...
+go test -count=1 -race ./...
+go vet ./...
+go build ./...
+git diff --check
+GBME_MATRIX=1 GBME_GIN_MATRIX=1 go test -count=1 ./...
+```
+
+All passed. `TestVerificationMatrix` checks all 48 combinations of HTTP
+framework, database, Redis, Docker, and OpenAPI both before and after an
+endpoint or CRUD resource is added. The existing executable matrix also
+ran its stdlib, Fiber, PostgreSQL, Redis, full, and Gin preview cases.
+
+- Current and legacy generated projects, invalid manifest data, incorrect
+  ownership, unsafe paths, missing and disabled-feature artifacts, resource
+  wiring, and OpenAPI are covered by verifier tests. Tests compare the manifest
+  bytes, file hashes, modes, and modification times across verification.
+- CLI and process tests cover output formats, help, success and failure codes,
+  strict mode, missing tools, and timeout behavior. The Go contract tests
+  validate report JSON against the checked-in verification schema.
+- Compiled CLI smoke checks produced byte-identical JSON and left project trees
+  unchanged. Go health checks succeeded with a relative module replacement
+  and with vendored dependencies. An injected test failure produced exit 1
+  and JSON while vet and build passed.
+- The checked-in PostgreSQL and toolbox examples verified with a managed-file
+  warning for existing `compose.yaml` baseline drift. The minimal example
+  and the three legacy fixtures verified without failures.
+
+Validation did not use live PostgreSQL or Redis services or a Docker daemon.
+[Verification guide](verification.md)
+
 ## Milestone 1 finalization — legacy untracked files, audit and example refresh — 2026-12-03
 
 Local toolchain: Go 1.27.x, Linux. No new project dependencies were introduced.

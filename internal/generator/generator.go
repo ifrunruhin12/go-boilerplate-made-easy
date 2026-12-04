@@ -11,10 +11,8 @@ import (
 	"fmt"
 	"go-boiletplate-made-easy/internal/config"
 	"go/format"
-	"io"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -114,6 +112,17 @@ func add(files map[string]artifact, path, name, feature string, d Data) error {
 	return nil
 }
 func (e Engine) compose(p config.Project, resources []config.Resource) (map[string]artifact, error) {
+	files, err := e.composeSource(p, resources)
+	if err != nil {
+		return nil, err
+	}
+	if err := applyModuleData(p, files); err != nil {
+		return nil, err
+	}
+	return files, nil
+}
+
+func (e Engine) composeSource(p config.Project, resources []config.Resource) (map[string]artifact, error) {
 	d := Data{Project: p, Resources: resources, Context: architecture(p, resources), Generator: e.Version}
 	files := map[string]artifact{}
 	if p.OpenAPI {
@@ -123,110 +132,23 @@ func (e Engine) compose(p config.Project, resources []config.Resource) (map[stri
 		}
 		d.Spec = string(spec)
 	}
-	specs := [][3]string{
-		{"AGENTS.md", "base/AGENTS.md", "core"},
-		{"go.mod", "base/go.mod", "core"}, {"cmd/server/main.go", "base/main.go", "core"},
-		{"internal/config/config.go", "base/config.go", "core"}, {"internal/config/config_test.go", "base/config_test.go", "core"},
-		{"internal/api/api.go", "base/api.go", "core"}, {"internal/api/api_test.go", "base/api_test.go", "core"},
-		{"README.md", "base/README.md", "core"}, {".env.example", "base/env", "core"}, {".gitignore", "base/gitignore", "core"}, {"GBME-LICENSE.txt", "base/license", "core"}, {"Makefile", "base/Makefile", "core"},
-		{"internal/server/server.go", p.HTTP + "/server.go", "http"},
-		{"internal/server/server_test.go", p.HTTP + "/server_test.go", "http"},
-		{"internal/server/resources_gen.go", p.HTTP + "/routes.go", "http"},
-	}
-	if p.OpenAPI {
-		specs = append(specs, [3]string{"openapi.json", "openapi/openapi.json", "openapi"}, [3]string{"internal/server/openapi.go", "openapi/openapi.go", "openapi"}, [3]string{"internal/server/openapi_test.go", "openapi/openapi_test.go", "openapi"})
-	}
-	if p.Database == "postgres" {
-		specs = append(specs, [3]string{"internal/database/database.go", "postgres/database.go", "database"}, [3]string{"internal/database/database_test.go", "postgres/database_test.go", "database"}, [3]string{"migrations/000001_notes.up.sql", "postgres/notes.up.sql", "database"}, [3]string{"migrations/000001_notes.down.sql", "postgres/notes.down.sql", "database"}, [3]string{"internal/database/notes.go", "postgres/notes.go", "database"})
-	}
-	if p.Redis {
-		specs = append(specs, [3]string{"internal/cache/cache.go", "redis/cache.go", "redis"}, [3]string{"internal/cache/cache_test.go", "redis/cache_test.go", "redis"})
-	}
-	if p.Docker {
-		specs = append(specs, [3]string{"Dockerfile", "docker/Dockerfile", "docker"}, [3]string{"compose.yaml", "docker/compose.yaml", "docker"}, [3]string{".dockerignore", "docker/dockerignore", "docker"})
-	}
-	for _, s := range specs {
-		if err := add(files, s[0], s[1], s[2], d); err != nil {
+	for _, spec := range projectArtifacts(p) {
+		if err := add(files, spec.path, spec.template, spec.feature, d); err != nil {
 			return nil, err
 		}
 	}
-	for i, r := range resources {
-		d.Resource = r
-		d.Version = r.MigrationVersion
-		if d.Version == 0 {
-			d.Version = i + 2
-		}
-		feature := "resource:" + r.Name
-		for _, s := range [][2]string{{"model.go", "resource/model.go"}, {"service.go", "resource/service.go"}, {"service_test.go", "resource/service_test.go"}, {"handler.go", p.HTTP + "/handler.go"}, {"handler_test.go", p.HTTP + "/handler_test.go"}} {
-			if err := add(files, "internal/"+r.Name+"/"+s[0], s[1], feature, d); err != nil {
+	for _, set := range resourceArtifactSpecs(p, resources) {
+		d.Resource, d.Version = set.resource, set.version
+		for _, spec := range set.specs {
+			if err := add(files, spec.path, spec.template, spec.feature, d); err != nil {
 				return nil, err
-			}
-		}
-		if r.Persistent {
-			if err := add(files, "internal/"+r.Name+"/repository.go", "resource/repository.go", feature, d); err != nil {
-				return nil, err
-			}
-			if err := add(files, "internal/"+r.Name+"/repository_test.go", "resource/repository_test.go", feature, d); err != nil {
-				return nil, err
-			}
-			for _, direction := range []string{"up", "down"} {
-				path := fmt.Sprintf("migrations/%06d_%s.%s.sql", d.Version, r.Name, direction)
-				if err := add(files, path, "resource/"+direction+".sql", feature, d); err != nil {
-					return nil, err
-				}
 			}
 		}
 	}
 	return files, nil
 }
 func manifest(p config.Project, rs []config.Resource, v string, files map[string]artifact) Manifest {
-	m := Manifest{Schema: ManifestSchema, Generator: v, Project: p, Resources: rs, Files: map[string]OwnedFile{}, Features: map[string]Feature{"core": {}, "http": {Requires: []string{"core"}}}, Ownership: map[string]Ownership{ManifestName: Managed}, OwnershipDefault: Application}
-	if p.HTTP == "gin" {
-		m.Features["http"] = Feature{Dependencies: []string{"github.com/gin-gonic/gin"}, Requires: []string{"core"}}
-	}
-	if p.HTTP == "fiber" {
-		m.Features["http"] = Feature{Dependencies: []string{"github.com/gofiber/fiber/v2"}, Requires: []string{"core"}}
-	}
-	if p.Database == "postgres" {
-		m.Features["database"] = Feature{Dependencies: []string{"github.com/jackc/pgx/v5"}, Requires: []string{"core"}}
-	}
-	if p.Redis {
-		m.Features["redis"] = Feature{Dependencies: []string{"github.com/redis/go-redis/v9"}, Requires: []string{"core"}}
-	}
-	if p.Docker {
-		m.Features["docker"] = Feature{Requires: []string{"core"}}
-	}
-	if p.OpenAPI {
-		shared := []string{"cmd/server/main.go", "internal/config/config.go", "internal/config/config_test.go", "internal/server/server.go", "internal/server/server_test.go", "go.mod", ".env.example", "README.md", "openapi.json"}
-		if p.Docker {
-			shared = append(shared, "Dockerfile", "compose.yaml")
-		}
-		m.Features["openapi"] = Feature{Requires: []string{"core"}, SharedFiles: shared}
-	}
-	for _, r := range rs {
-		req := []string{"http"}
-		if r.Persistent {
-			req = append(req, "database")
-		}
-		m.Features["resource:"+r.Name] = Feature{Requires: req}
-	}
-	for _, name := range []string{"database", "redis"} {
-		if feature, ok := m.Features[name]; ok {
-			feature.SharedFiles = []string{"cmd/server/main.go", "internal/config/config.go", "internal/config/config_test.go", "internal/server/server.go", "internal/server/server_test.go", "go.mod", ".env.example", "README.md"}
-			if p.Docker {
-				feature.SharedFiles = append(feature.SharedFiles, "Dockerfile", "compose.yaml")
-			}
-			m.Features[name] = feature
-		}
-	}
-	for _, r := range rs {
-		feature := m.Features["resource:"+r.Name]
-		feature.SharedFiles = []string{"internal/server/resources_gen.go", "AGENTS.md"}
-		if p.OpenAPI {
-			feature.SharedFiles = append(feature.SharedFiles, "openapi.json", "internal/server/openapi.go")
-		}
-		m.Features["resource:"+r.Name] = feature
-	}
+	m := Manifest{Schema: ManifestSchema, Generator: v, Project: p, Resources: rs, Files: map[string]OwnedFile{}, Features: ExpectedFeatures(p, rs), Ownership: map[string]Ownership{ManifestName: Managed}, OwnershipDefault: Application}
 	for path, a := range files {
 		m.Files[path] = OwnedFile{Feature: a.feature, SHA256: digest(a.body)}
 		m.Ownership[path] = classify(path, a.feature)
@@ -248,18 +170,6 @@ func writeFiles(root string, files map[string]artifact, m Manifest) error {
 		return err
 	}
 	return os.WriteFile(filepath.Join(root, ManifestName), append(b, '\n'), 0644)
-}
-func Verify(ctx context.Context, dir string) error {
-	for _, args := range [][]string{{"mod", "tidy"}, {"test", "./..."}, {"build", "-buildvcs=false", "./..."}} {
-		cmd := exec.CommandContext(ctx, "go", args...)
-		cmd.Dir = dir
-		cmd.Env = append(os.Environ(), "GOWORK=off")
-		b, err := cmd.CombinedOutput()
-		if err != nil {
-			return fmt.Errorf("go %s failed: %w\n%s", strings.Join(args, " "), err, b)
-		}
-	}
-	return nil
 }
 func (e Engine) New(ctx context.Context, parent string, p config.Project, verify bool) (string, error) {
 	if err := ctx.Err(); err != nil {
@@ -291,7 +201,7 @@ func (e Engine) New(ctx context.Context, parent string, p config.Project, verify
 		return "", err
 	}
 	if verify {
-		if err = Verify(ctx, stage); err != nil {
+		if err = testAndBuild(ctx, stage, "-mod=readonly"); err != nil {
 			return "", err
 		}
 		for _, path := range []string{"go.mod", "go.sum"} {
@@ -368,61 +278,6 @@ func (e Engine) New(ctx context.Context, parent string, p config.Project, verify
 	}
 	return target, nil
 }
-func Load(root string) (Manifest, error) {
-	var m Manifest
-	b, err := os.ReadFile(filepath.Join(root, ManifestName))
-	if err != nil {
-		return m, fmt.Errorf("not a gbme project: %w", err)
-	}
-	dec := json.NewDecoder(bytes.NewReader(b))
-	dec.DisallowUnknownFields()
-	if err = dec.Decode(&m); err != nil {
-		return m, fmt.Errorf("invalid %s: %w", ManifestName, err)
-	}
-	if err = dec.Decode(new(any)); err != io.EOF {
-		return m, fmt.Errorf("manifest must contain one JSON object")
-	}
-	if m.Files == nil || m.Features == nil {
-		return m, fmt.Errorf("manifest is missing file ownership or feature metadata")
-	}
-	if m.Schema != 1 && m.Schema != ManifestSchema {
-		return m, fmt.Errorf("unsupported manifest schema %d; supported: 1, %d; upgrade gbme for newer projects", m.Schema, ManifestSchema)
-	}
-	if err = m.Project.Validate(); err != nil {
-		return m, err
-	}
-	seen := map[string]bool{}
-	for _, r := range m.Resources {
-		if err = r.Validate(); err != nil {
-			return m, err
-		}
-		if seen[r.Name] {
-			return m, fmt.Errorf("duplicate resource in manifest: %s", r.Name)
-		}
-		seen[r.Name] = true
-		if r.Persistent && m.Project.Database == "none" {
-			return m, fmt.Errorf("persistent resource requires a database")
-		}
-		if r.MigrationVersion < 0 {
-			return m, fmt.Errorf("invalid migration version")
-		}
-	}
-	for path, owned := range m.Files {
-		if !validOwnedPath(path) || path == ManifestName {
-			return m, fmt.Errorf("invalid owned file path %q", path)
-		}
-		if decoded, err := hex.DecodeString(owned.SHA256); err != nil || len(decoded) != 32 {
-			return m, fmt.Errorf("invalid ownership hash for %s", path)
-		}
-		if _, ok := m.Features[owned.Feature]; !ok {
-			return m, fmt.Errorf("unknown feature owner %q for %s", owned.Feature, path)
-		}
-	}
-	if err := validateOwnership(&m); err != nil {
-		return m, err
-	}
-	return m, nil
-}
 func (e Engine) Add(ctx context.Context, root string, r config.Resource, verify bool) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -449,11 +304,11 @@ func (e Engine) Add(ctx context.Context, root string, r config.Resource, verify 
 	if err != nil {
 		return err
 	}
-	oldRoutes, err := os.ReadFile(filepath.Join(root, "internal/server/resources_gen.go"))
+	oldRoutes, err := os.ReadFile(filepath.Join(root, ResourceRegistryPath))
 	if err != nil {
 		return err
 	}
-	originals := map[string][]byte{ManifestName: oldManifest, "internal/server/resources_gen.go": oldRoutes}
+	originals := map[string][]byte{ManifestName: oldManifest, ResourceRegistryPath: oldRoutes}
 	if r.Persistent && m.Project.Database == "none" {
 		return fmt.Errorf("database-backed CRUD requires --database postgres --data-access sql at project creation; use add endpoint for an in-memory example")
 	}
@@ -489,7 +344,7 @@ func (e Engine) Add(ctx context.Context, root string, r config.Resource, verify 
 		return err
 	}
 	updates := map[string]artifact{}
-	route := "internal/server/resources_gen.go"
+	route := ResourceRegistryPath
 	for path, a := range files {
 		isOpenAPI := path == "openapi.json" || path == "internal/server/openapi.go"
 		if path == "AGENTS.md" || path == route || strings.HasPrefix(path, "internal/"+r.Name+"/") || (strings.HasPrefix(path, "migrations/") && strings.Contains(path, "_"+r.Name+".")) || (m.Project.OpenAPI && isOpenAPI) {

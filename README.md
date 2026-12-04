@@ -25,7 +25,9 @@ gbme                       # launch the interactive project wizard
 gbme new another-api --non-interactive --verify
 ```
 
-`--verify` resolves dependencies, runs generated tests and builds in a staging directory before publishing. It needs access to the selected dependencies, but ordinary unit tests need no running services. Without it, all Go source is formatted and configuration is validated; run `go mod tidy` in the result before building. Existing destinations are always refused. `--dir` selects an existing parent directory; names are lowercase kebab-case. Use `--module example.com/team/my-api` for an import path.
+Generation includes `go.mod` and, for projects with external dependencies, `go.sum`. It can run offline with an empty module cache. Building a project requires its dependency sources, which Go can download as needed. A dependency-free stdlib project has no `go.sum`.
+
+`--verify` runs generated tests and builds in a staging directory before publishing. It can download needed modules through your Go proxy. With no network, use a populated module cache. Existing destinations are always refused. `--dir` selects an existing parent directory. Names are lowercase kebab-case. Use `--module example.com/team/my-api` for an import path.
 
 ## Interactive wizard
 
@@ -35,16 +37,31 @@ Run `gbme` in a terminal. The wizard asks for a project name and existing parent
 |---|---|
 | Arrow keys | Select an option |
 | Space | Toggle Redis, Docker, OpenAPI or verification |
-| Enter | Continue; generate on the review screen; exit on the result screen |
-| Esc | Previous question; return from an error to review |
+| Enter | Continue, generate on review, or finish from the project summary |
+| Esc | Previous question, return to review after a generation error, or return to the project summary |
 | Backspace | Previous question on selection screens; delete text in inputs |
 | Up/Down | Scroll review, results and diagnostics |
 | Page Up/Page Down | Scroll any question or result on a small terminal |
-| Ctrl+C | Cancel; during generation wait for generator cleanup |
+| Ctrl+C | Cancel and exit. Active work finishes cleanup before the wizard exits. |
 
 Selections persist when navigating back. Names must be lowercase kebab-case with at most 64 characters. Paths may be absolute, relative or start with `~/`; the parent must already exist and the target must be new. Redis adds the implemented client, readiness check and cache example; connection settings belong in the generated `.env`. Docker includes only selected services. OpenAPI emits an OpenAPI 3.0.3 document (openapi.json) embedded and served at GET /openapi.json, with no extra dependencies. Authentication, MySQL, SQLite, GORM and sqlc are not selectable because they are not implemented. Gin is labeled as a preview.
 
-Generation runs without blocking keyboard input and shows activity without estimated percentages. Verification can resolve dependencies, test and build before publishing; it has a five-minute timeout. Failures retain compiler/tool diagnostics and allow returning to review. The success screen prints the output path and native or Docker commands, including required environment loading and migrations. Those instructions remain in the terminal after exiting.
+Generation runs in the background. The **Verify before publishing** option runs tests and builds in staging and can download dependencies through Go. It uses a five-minute timeout. If generation fails, press Esc to review the configuration or Enter to exit with the error.
+
+After generation, the project summary shows the output path, selected configuration, guide availability, ownership overview, and startup commands. Use these actions from the summary.
+
+| Key | Action |
+|---|---|
+| `1` | Show the project summary |
+| `2` | Read the agent context. Press `j` to switch between text and JSON. |
+| `3` | Check the manifest, generated files, and architecture offline |
+| `4` | Run the offline checks plus Go formatting, tests, vet, and build |
+| `s` | Toggle strict mode for either verification action. Warnings make a strict report fail. |
+| `5` or Enter | Finish and return to the terminal with the generated project's startup commands |
+
+Use Up/Down or Page Up/Page Down to scroll. Esc returns from context or a report to the summary. During checks, Esc cancels and returns to the summary after cleanup. Go checks use cached or vendored dependencies, disable downloads, and allow five minutes per command.
+
+On the first wizard screen, press **Ctrl+O** to open an existing project. Enter accepts the current directory or a project path you type. This opens the same summary, context, and verification actions. [Agent context](docs/agent-context.md) · [Verification guide](docs/verification.md)
 
 Seed the wizard with flags when useful:
 
@@ -103,8 +120,9 @@ Core capabilities: typed environment configuration, slog JSON logging, strict re
 | `gbme add endpoint NAME --fields ...` | In-memory HTTP example with GET and/or POST |
 | `gbme add resource NAME --fields ... --crud` | PostgreSQL-backed GET, POST, PUT, PATCH and DELETE |
 | `gbme list [frameworks\|databases\|features\|presets]` | Choices and validation status |
-| `gbme doctor [--project PATH] [--verify]` | Locate tools, inspect manifest, optionally tidy/test/build |
+| `gbme doctor [--project PATH] [--verify]` | Locate tools, inspect manifest, optionally resolve module metadata, test, and build |
 | `gbme context [--project PATH] [--format text\|json\|markdown]` | Read architecture, resources, ownership and extension points offline |
+| `gbme verify [--project PATH] [--format text\|json] [--strict] [--go] [--timeout DURATION]` | Verify generated infrastructure offline and optionally run Go checks |
 | `gbme version` | Generator version |
 
 Every command has `--help`. `new` accepts `--http`, `--database`, `--data-access`, `--redis`, `--docker`, `--openapi`, `--module`, `--dir`, `--preset`, `--interactive`, `--non-interactive` and `--verify`. `--orm` is a compatibility alias for `--data-access`; `--orm gorm` explains that GORM is not implemented. Explicit commands do not launch the wizard unless `--interactive` is provided. `--preset full` selects Fiber + PostgreSQL/sql + Redis + Docker; individual flags override preset defaults, including `--redis=false`, `--docker=false` and `--openapi=false`. `--openapi` generates an OpenAPI 3.0.3 document (openapi.json) and serves it at GET /openapi.json.
@@ -142,6 +160,21 @@ AGENTS.md                  feature-aware architecture and agent instructions
 The generator separates Cobra command handling (`internal/cli`), capability choices and validation (`internal/config`), Bubble Tea state/navigation/views (`internal/wizard`), and rendering/composition/file publication (`internal/generator`). The wizard submits configuration through a small `Generator` interface implemented by the existing `Engine.New`; it does not render templates or publish files. Templates are embedded in the binary; framework implementations are separate files. Generated applications have no dependency on the TUI. Normal Go interfaces isolate storage; the application entry point supplies dependencies explicitly.
 
 Generated READMEs contain the complete env reference and workflows. Common variables are `HOST`, `PORT`, `READ_TIMEOUT`, `WRITE_TIMEOUT`, `IDLE_TIMEOUT`, `SHUTDOWN_TIMEOUT` and exact `CORS_ORIGINS`. PostgreSQL requires `DATABASE_URL` and supports `DB_MAX_OPEN`/`DB_MAX_IDLE`; Redis uses `REDIS_URL`, including `rediss://`. `.env.example` contains local-only example values. Native applications load exported variables: `set -a; . ./.env; set +a`. They do not implicitly read dotenv. Deploy secrets through your environment/secret manager and enable TLS in production.
+
+## Verify a generated project
+
+```sh
+gbme verify
+gbme verify --project ./my-api --format json --strict
+gbme verify --go --timeout 5m
+```
+
+Default verification checks the manifest, ownership, generated artifacts, and
+resource wiring without running tools or changing project files. Managed and
+shared baseline edits warn. Broken infrastructure contracts fail. Schema 1
+remains compatible. Use `--strict` to fail on warnings and `--go` to run
+formatting, tests, vet, and build with locally available dependencies.
+[Verification guide](docs/verification.md)
 
 ## Agent context and ownership
 
@@ -188,7 +221,7 @@ Wizard tests drive Bubble Tea messages without a real terminal: forward/back nav
 
 Terminal problems: the wizard requires both stdin and stdout to be terminals, a nonempty `TERM` other than `dumb`, and an unset `CI` variable. Use a normal terminal or the explicit non-interactive command if an IDE console, pipe or remote session lacks terminal support. `NO_COLOR=1 gbme` disables styling; selections also use text markers. Narrow layouts wrap, and review/results/errors can scroll. The wizard restores the terminal on exit. If `gbme` still shows old behavior after rebuilding, reinstall with `make install` and check `command -v gbme`.
 
-Missing dependencies: run `go mod tidy`, or use `--verify` where your proxy is available. No network: stdlib generation/tests remain usable; cached modules can be used through a file GOPROXY. A failed verification removes the staged project. Tool errors identify the failing Go command.
+For an older or edited project with missing requirements or checksums, restore the matching `go.mod` and `go.sum` or explicitly run `go list -mod=mod -deps -test ./...` and review the changes. Use `go mod download` to populate the cache when dependency access is available. An unsuccessful `new --verify` removes the staged project. [Verification guide](docs/verification.md)
 
 Database/Redis readiness failures: check exported URLs and service reachability. Bind failures are fatal and return nonzero. Docker permission errors require a usable Docker daemon; `doctor` checks tool presence, not daemon authorization. A modified `resources_gen.go` blocks additions: move custom registrations into `server.go` and restore the tracked generated registry. Avoid deleting `.gbme.lock` while a generator is active.
 

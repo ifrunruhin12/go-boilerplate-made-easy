@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GBME verification result",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "strict", "summary", "checks"],
+  "properties": {
+    "schema": {"type": "integer", "const": 1},
+    "project": {"$ref": "#/$defs/project"},
+    "strict": {"type": "boolean"},
+    "summary": {"$ref": "#/$defs/summary"},
+    "checks": {"type": "array", "minItems": 19, "maxItems": 19, "items": {"$ref": "#/$defs/check"}}
+  },
+  "$defs": {
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "module"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "module": {"type": "string", "minLength": 1}
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["passed", "warnings", "failed", "skipped"],
+      "properties": {
+        "passed": {"type": "integer", "minimum": 0},
+        "warnings": {"type": "integer", "minimum": 0},
+        "failed": {"type": "integer", "minimum": 0},
+        "skipped": {"type": "integer", "minimum": 0}
+      }
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "category", "name", "status", "severity", "message"],
+      "properties": {
+        "id": {
+          "enum": [
+            "manifest.valid",
+            "ownership.valid",
+            "generated_files.metadata",
+            "generated_files.required",
+            "generated_files.missing_shared",
+            "generated_files.unsafe",
+            "generated_files.modified_managed",
+            "generated_files.modified_shared",
+            "generated_files.untracked",
+            "features.composition",
+            "architecture.module",
+            "resources.registration",
+            "architecture.route_hook",
+            "resources.migrations",
+            "features.openapi",
+            "go.format",
+            "go.test",
+            "go.vet",
+            "go.build"
+          ]
+        },
+        "category": {"enum": ["manifest", "ownership", "generated_files", "features", "resources", "architecture", "go"]},
+        "name": {"type": "string", "minLength": 1},
+        "status": {"enum": ["passed", "warning", "failed", "skipped"]},
+        "severity": {"enum": ["info", "warning", "error"]},
+        "message": {"type": "string", "minLength": 1},
+        "files": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1}
+        },
+        "guidance": {"type": "string", "minLength": 1},
+        "metadata": {"$ref": "#/$defs/metadata"}
+      }
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "manifest_schema": {"enum": [1, 2]},
+        "reason": {
+          "enum": [
+            "project_unreadable", "manifest_missing", "manifest_unreadable", "invalid_manifest", "unsupported_schema",
+            "tool_missing", "module_setup", "module_metadata", "dependency_unavailable", "dependency_checksum", "vendor_inconsistent",
+            "timeout", "canceled", "command_error", "command_failed", "output_limit"
+          ]
+        }
+      }
+    }
+  }
+}

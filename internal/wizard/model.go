@@ -14,6 +14,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"go-boiletplate-made-easy/internal/config"
+	"go-boiletplate-made-easy/internal/generator"
+	"go-boiletplate-made-easy/internal/verifier"
 )
 
 type phase int
@@ -23,13 +25,15 @@ const (
 	generating
 	canceling
 	succeeded
+	opening
 	failed
 	canceled
 )
 
 type generatedMsg struct {
-	dir string
-	err error
+	dir            string
+	err            error
+	guideAvailable bool
 }
 type contextEndedMsg struct{}
 
@@ -49,13 +53,21 @@ type Model struct {
 	done     chan struct{}
 	engine   Generator
 	noColor  bool
+
+	project       projectSession
+	readContext   func(string) (generator.ProjectContext, error)
+	verifyProject func(context.Context, string, verifier.Options) verifier.Result
+
+	viewportBody    string
+	viewportWidth   int
+	viewportNoColor bool
 }
 
 func NewModel(ctx context.Context, state State, engine Generator) *Model {
 	m := &Model{
 		state: state.normalized(), ctx: ctx, engine: engine,
 		width: 80, height: 30, spinner: spinner.New(),
-		viewport: viewport.New(),
+		viewport: viewport.New(), readContext: generator.Context, verifyProject: verifier.Verify,
 	}
 	m.enter(Name)
 	return m
@@ -71,11 +83,7 @@ func (m *Model) Init() tea.Cmd {
 func (m *Model) enter(step Step) tea.Cmd {
 	m.step, m.err = step, nil
 	m.viewport.GotoTop()
-	m.input = textinput.New()
-	m.input.SetWidth(max(1, m.contentWidth()-2))
-	styles := m.input.Styles()
-	styles.Cursor.Blink = false
-	m.input.SetStyles(styles)
+	m.resetInput()
 	switch step {
 	case Name:
 		m.input.Placeholder = "my-api"
@@ -90,6 +98,14 @@ func (m *Model) enter(step Step) tea.Cmd {
 	}
 	m.input.CursorEnd()
 	return m.input.Focus()
+}
+
+func (m *Model) resetInput() {
+	m.input = textinput.New()
+	m.input.SetWidth(max(1, m.contentWidth()-2))
+	styles := m.input.Styles()
+	styles.Cursor.Blink = false
+	m.input.SetStyles(styles)
 }
 
 func (m *Model) stepIndex() int {
@@ -147,30 +163,39 @@ func (m *Model) submit() tea.Cmd {
 	// performed by Engine.New in this command, outside the event loop.
 	state, engine := m.state, m.engine
 	ctx, cancel := context.WithTimeout(m.ctx, 5*time.Minute)
-	m.cancel = cancel
-	done := make(chan struct{})
-	m.done = done
 	m.phase = generating
 	m.viewport.GotoTop()
-	return tea.Batch(m.spinner.Tick, func() tea.Msg {
-		defer close(done)
-		defer cancel()
+	return m.startWork(cancel, func() tea.Msg {
 		dir, err := engine.New(ctx, state.Parent, state.Configuration(), state.Verify)
 		if err != nil && ctx.Err() != nil {
 			err = errors.Join(ctx.Err(), err)
 		}
-		return generatedMsg{dir: dir, err: err}
+		return generatedMsg{dir: dir, err: err, guideAvailable: err == nil && agentGuideAvailable(dir)}
+	})
+}
+
+func (m *Model) startWork(cancel context.CancelFunc, work func() tea.Msg) tea.Cmd {
+	done := make(chan struct{})
+	m.cancel, m.done = cancel, done
+	return tea.Batch(m.spinner.Tick, func() tea.Msg {
+		defer close(done)
+		defer cancel()
+		return work()
 	})
 }
 
 func (m *Model) cancelWork() tea.Cmd {
+	if m.project.running != "" {
+		m.cancelProjectWork(true)
+		return nil
+	}
 	if m.phase == generating || m.phase == canceling {
 		m.phase = canceling
 		m.cancel()
 		// Wait for Engine.New to finish cleanup before quitting the program.
 		return nil
 	}
-	if m.phase == editing {
+	if m.phase == editing || m.phase == opening {
 		m.phase = canceled
 	}
 	return tea.Quit
@@ -229,7 +254,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.refreshViewport()
 		// On small terminals, keep the active input/selection visible. Paging
 		// remains available to read descriptions above or below it.
-		if m.phase != editing || m.step == Review {
+		if (m.phase != editing && m.phase != opening) || m.step == Review {
 			return
 		}
 		key, isKey := msg.(tea.KeyPressMsg)
@@ -239,7 +264,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		lines := strings.Split(ansi.Strip(m.wrapped(m.body())), "\n")
 		for i, line := range lines {
-			if (m.step == Name || m.step == Directory) && i == len(lines)-1 ||
+			if (m.phase == opening || m.step == Name || m.step == Directory) && i == len(lines)-1 ||
 				strings.Contains(line, "(*)") || strings.Contains(line, "[x]") || strings.Contains(line, "[ ]") {
 				m.viewport.EnsureVisible(i, 0, 0)
 				break
@@ -257,11 +282,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.dir, m.err = msg.dir, msg.err
+		m.cancel, m.done = nil, nil
 		m.viewport.GotoTop()
 		if msg.err == nil {
 			// Publication can finish just before cancellation; report its actual
 			// outcome rather than telling the user that no project was created.
 			m.phase = succeeded
+			m.project = projectSession{generated: true, overview: m.generatedOverview(msg.guideAvailable)}
 		} else if m.phase == canceling && errors.Is(msg.err, context.Canceled) {
 			m.phase = canceled
 			return m, tea.Quit
@@ -269,6 +296,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.phase = failed
 		}
 		return m, nil
+	case projectResultMsg:
+		return m, m.completeProjectWork(msg)
 	case contextEndedMsg:
 		return m, m.cancelWork()
 	case tea.KeyPressMsg:
@@ -279,17 +308,26 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.phase == generating || m.phase == canceling {
 			return m, nil
 		}
+		if m.phase == succeeded {
+			return m, m.updateProject(msg)
+		}
+		if m.phase == opening {
+			return m, m.updateOpenProject(msg)
+		}
+		if m.step == Name && m.phase == editing && key == "ctrl+o" {
+			return m, m.enterOpenProject()
+		}
 		if key == "pgup" || key == "pgdown" {
 			m.refreshViewport()
 			var cmd tea.Cmd
 			m.viewport, cmd = m.viewport.Update(msg)
 			return m, cmd
 		}
-		if m.phase == succeeded || m.phase == failed {
+		if m.phase == failed {
 			if key == "enter" || key == "q" {
 				return m, tea.Quit
 			}
-			if m.phase == failed && (key == "esc" || key == "backspace") {
+			if key == "esc" || key == "backspace" {
 				m.phase = editing
 				return m, m.enter(Review)
 			}
@@ -323,9 +361,14 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.toggle()
 		}
 	}
-	if m.phase == generating || m.phase == canceling {
+	if m.phase == generating || m.phase == canceling || m.project.running != "" {
 		var cmd tea.Cmd
 		m.spinner, cmd = m.spinner.Update(msg)
+		return m, cmd
+	}
+	if m.phase == opening {
+		var cmd tea.Cmd
+		m.input, cmd = m.input.Update(msg)
 		return m, cmd
 	}
 	if m.phase == editing && (m.step == Name || m.step == Directory) {

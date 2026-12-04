@@ -129,7 +129,7 @@ func architecture(p config.Project, resources []config.Resource) ProjectContext 
 			{"CORS_ORIGINS", "optional comma-separated exact http(s) origins; empty denies cross-origin requests"},
 		},
 		Commands: []DevelopmentCommand{
-			{"dependencies", "go mod tidy"},
+			{"dependencies", "go mod download"},
 			{"environment", "cp .env.example .env; set -a; . ./.env; set +a"},
 			{"run", "go run ./cmd/server"},
 			{"test", "go test ./..."},
@@ -201,7 +201,7 @@ func architecture(p config.Project, resources []config.Resource) ProjectContext 
 		c.Components = append(c.Components, Component{"resource:" + r.Name, path + "/", "model.go DTOs, service.go business rules/Store, handler.go HTTP and tests; " + storage + "."})
 		c.ExtensionPoints = append(c.ExtensionPoints, ExtensionPoint{"store:" + r.Name, []string{path + "/service.go"}, "Store / NewService", "Implement Store in the application package and inject it; unit tests can use MemoryStore or a failingStore. Keep HTTP concerns in Handler."})
 	}
-	for name := range manifest(p, resources, "", nil).Features {
+	for name := range ExpectedFeatures(p, resources) {
 		c.Features = append(c.Features, name)
 	}
 	sort.Slice(c.Components, func(i, j int) bool { return c.Components[i].Name < c.Components[j].Name })
@@ -249,15 +249,12 @@ func Context(root string) (ProjectContext, error) {
 	}
 	c := architecture(m.Project, m.Resources)
 	c.ManifestSchema, c.Generator = m.Schema, m.Generator
-	expected, err := (Engine{Version: m.Generator}).compose(m.Project, m.Resources)
-	if err != nil {
-		return c, err
-	}
-	expectedManifest := manifest(m.Project, m.Resources, m.Generator, expected)
-	if len(m.Features) != len(expectedManifest.Features) {
+	expected := ExpectedArtifacts(m.Project, m.Resources)
+	expectedFeatures := ExpectedFeatures(m.Project, m.Resources)
+	if len(m.Features) != len(expectedFeatures) {
 		return c, fmt.Errorf("inconsistent manifest features; restore feature metadata to match project choices and resources")
 	}
-	for name, want := range expectedManifest.Features {
+	for name, want := range expectedFeatures {
 		got, ok := m.Features[name]
 		if !ok || !sameStrings(got.Requires, want.Requires) || !sameStrings(got.Dependencies, want.Dependencies) {
 			return c, fmt.Errorf("inconsistent manifest feature %s; restore its dependencies and requirements", name)
@@ -271,7 +268,7 @@ func Context(root string) (ProjectContext, error) {
 			}
 		}
 	}
-	for path, artifact := range expected {
+	for path, feature := range expected {
 		if path == "AGENTS.md" && m.Schema == 1 {
 			continue
 		}
@@ -285,7 +282,7 @@ func Context(root string) (ProjectContext, error) {
 				continue
 			}
 		}
-		if !ok || file.Feature != artifact.feature {
+		if !ok || file.Feature != feature {
 			return c, fmt.Errorf("missing or inconsistent generated file metadata for %s; restore %s from version control", path, ManifestName)
 		}
 	}
@@ -335,18 +332,7 @@ func Context(root string) (ProjectContext, error) {
 	if err != nil {
 		return c, err
 	}
-	module := ""
-	for _, line := range strings.Split(string(mod), "\n") {
-		words := strings.Fields(line)
-		if len(words) >= 2 && words[0] == "module" {
-			module = words[1]
-			if unquoted, err := strconv.Unquote(module); err == nil {
-				module = unquoted
-			}
-			break
-		}
-	}
-	if module != m.Project.Module {
+	if ModulePath(mod) != m.Project.Module {
 		return c, fmt.Errorf("go.mod module does not match manifest project.module; reconcile the module path")
 	}
 	err = filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
@@ -479,4 +465,20 @@ func WriteContext(w io.Writer, c ProjectContext, format string) error {
 	}
 	_, err := io.WriteString(w, b.String())
 	return err
+}
+
+// ModulePath reads the module directive without invoking Go tooling.
+func ModulePath(mod []byte) string {
+	module := ""
+	for _, line := range strings.Split(string(mod), "\n") {
+		words := strings.Fields(line)
+		if len(words) >= 2 && words[0] == "module" {
+			module = words[1]
+			if unquoted, err := strconv.Unquote(module); err == nil {
+				module = unquoted
+			}
+			break
+		}
+	}
+	return module
 }

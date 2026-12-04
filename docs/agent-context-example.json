@@ -595,7 +595,7 @@
     },
     {
       "name": "dependencies",
-      "command": "go mod tidy"
+      "command": "go mod download"
     },
     {
       "name": "environment",

@@ -19,6 +19,11 @@ Schema 1 legacy fixtures live in `internal/generator/testdata/legacy-*` and are
 covered by the generator's compatibility tests; reading a legacy manifest never
 rewrites it, and the next successful `gbme add` upgrades it to schema 2.
 
+From the repository root, `gbme verify --project examples/minimal` checks the
+minimal example offline. The PostgreSQL and toolbox examples contain
+`compose.yaml` edits relative to their recorded baselines. Those edits produce
+managed-file warnings and pass default verification. [Verification guide](../docs/verification.md)
+
 ```sh
 cd minimal
 go test ./...

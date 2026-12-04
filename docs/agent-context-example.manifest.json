@@ -76,7 +76,7 @@
     },
     "AGENTS.md": {
       "feature": "core",
-      "sha256": "8482ab3c861f5b8e0a9bd87894e0c7f9a055e6412a5e4f73cfb270b606e648d9"
+      "sha256": "ace8423b628ed3bdf5ed302728680e12bd75a31bf55ee26189c5606f87abebd6"
     },
     "Dockerfile": {
       "feature": "docker",

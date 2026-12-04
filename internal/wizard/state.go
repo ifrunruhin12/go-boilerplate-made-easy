@@ -1,5 +1,5 @@
-// Package wizard collects a project configuration and submits it to a generator.
-// It does not render templates, manage dependencies, or publish files.
+// Package wizard presents interactive project generation and inspection.
+// It delegates generation, context, and verification to the core packages.
 package wizard
 
 import (

@@ -47,7 +47,9 @@ func Run(ctx context.Context, in io.Reader, out io.Writer, state State, engine G
 		return fmt.Errorf("terminal UI: %w; try gbme new my-api --non-interactive", err)
 	}
 	if m.phase == succeeded {
-		_, err = fmt.Fprintln(out, strings.TrimSpace(ansi.Strip(m.body())))
+		if m.project.generated {
+			_, err = fmt.Fprintln(out, strings.TrimSpace(ansi.Strip(m.project.overview)))
+		}
 		return err
 	}
 	if m.phase == failed {
